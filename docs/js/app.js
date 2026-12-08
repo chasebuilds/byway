@@ -6,7 +6,7 @@ import { isValidSaved, newGame, submit, totalScore, rating, finish, MAX_ANSWERS,
 import { shareText, emojiLine } from "./share.js";
 import { createStore, computeStreak } from "./store.js";
 import { drawMap, drawPlacesMap, drawFoodMap } from "./map.js";
-import { dailyPackId, randomDateKey } from "./daily.js";
+import { weekKey, weeklyPackId, stateDailyPackId, runSid, randomDateKey } from "./daily.js";
 
 const store = createStore(window.localStorage);
 const params = new URLSearchParams(location.search);
@@ -82,7 +82,7 @@ const LABEL = { counties: "Counties", places: "Cities and towns", food: "Food an
 const validPack = (id) => INDEX.packs.some((p) => p.id === id);
 async function route() {
   stopTicker();
-  const [, view = "", a, b, c] = location.hash.split("/");
+  const [, view = "", a, b, c, d5] = location.hash.split("/");
   await loadIndex();
   main.replaceChildren();
   window.scrollTo(0, 0);
@@ -91,16 +91,23 @@ async function route() {
     if (view === "pick") { setNav("pick"); return await renderPick(); }
     if (view === "help") { setNav("help"); return await renderHelp(); }
     if (view === "archive") { setNav("archive"); return await renderArchive(); }
-    if (view === "daily" && (a === "easy" || a === "hard")) {
-      let date = b || clock();
-      if (!isDateKey(date) || date < EPOCH || date > clock()) date = clock();
+    if (view === "weekly" && (a === "easy" || a === "hard")) {
       setNav("play");
-      return await renderPlay(dailyPackId(INDEX.packs, date, a), date, { diff: a, official: true });
+      const date = weekKey(clock());
+      return await renderPlay(weeklyPackId(INDEX.packs, date, a), date, { diff: a, official: true, scope: "weekly" });
+    }
+    if (view === "day" && (b === "easy" || b === "hard")) {
+      let date = c || clock();
+      if (!isDateKey(date) || date < EPOCH || date > clock()) date = clock();
+      const id = stateDailyPackId(INDEX.packs, a || "", date, b);
+      if (!id) return await renderHome();
+      setNav("play");
+      return await renderPlay(id, date, { diff: b, official: true, scope: "day" });
     }
     if (view === "free" && validPack(a) && (b === "easy" || b === "hard")) {
       setNav("pick");
       const date = isDateKey(c || "") && c >= EPOCH && c <= clock() ? c : randomDateKey();
-      return await renderPlay(a, date, { diff: b, official: false, retry: isDateKey(c || "") });
+      return await renderPlay(a, date, { diff: b, official: false, retry: isDateKey(c || ""), scope: d5 === "wk" ? "weekly" : "day" });
     }
     setNav("play");
     return await renderHome();
@@ -146,42 +153,57 @@ async function renderPick() {
   main.append(h("p", { class: "foot" }, "Plain JS, no accounts, no tracking. Your streak lives in this browser."));
 }
 
-/* ---------- home: the two daily runs ---------- */
+/* ---------- home: weekly runs on top, a daily run per state below ---------- */
 async function renderHome() {
-  const today = clock();
+  const today = clock(), wk = weekKey(today);
   main.append(h("section", { class: "hero slim" },
     h("div", { class: "eyebrow" }, "A daily map game"),
     h("h1", {}, "Name the places ", h("em", {}, "nobody"), " names."),
-    h("p", {}, "Two runs a day, one Gentle and one Expert. The rarer your answer, the more it scores. Your first score of the day is the one that counts.")));
+    h("p", {}, "The rarer your answer, the more it scores. Each run counts once: your first score is the one that stands. Retries are free but do not count.")));
+  main.append(h("h2", { class: "sect" }, "This week"));
   const grid = h("div", { class: "dailies" });
   main.append(grid);
   for (const diff of ["easy", "hard"]) {
-    const id = dailyPackId(INDEX.packs, today, diff);
+    const id = weeklyPackId(INDEX.packs, wk, diff);
     const meta = INDEX.packs.find((p) => p.id === id);
-    const res = store.getResult(id + (diff === "hard" ? "~h" : ""), today);
+    const res = store.getResult(runSid(id, diff, "weekly"), wk);
     const mini = h("div", { class: "mini big" });
     const strikes = diff === "easy" ? MAX_STRIKES + 1 : MAX_STRIKES;
-    grid.append(h("a", { class: "daily-card " + diff, href: `#/daily/${diff}` },
+    grid.append(h("a", { class: "daily-card " + diff, href: `#/weekly/${diff}` },
       mini,
       h("div", { class: "dc-body" },
-        h("div", { class: "eyebrow" }, `Daily ${DIFFICULTIES[diff].label}`),
+        h("div", { class: "eyebrow" }, `Weekly ${DIFFICULTIES[diff].label}`),
         h("h2", {}, `${meta.state}: ${LABEL[meta.kind]}`),
         h("p", { class: "muted small" }, `${DIFFICULTIES[diff].note}. ${MAX_ANSWERS} answers, ${strikes} strikes.`),
         res ? h("div", { class: "dc-done" }, h("b", { class: "num" }, `${res.score} pts`), h("span", { class: "emoji sm" }, emojiLine(res.game)), h("span", { class: "small muted" }, "Counted. Tap to review or retry."))
-            : h("span", { class: "btn primary" }, "Play today's " + DIFFICULTIES[diff].label.toLowerCase()))));
+            : h("span", { class: "btn primary" }, "Play the " + DIFFICULTIES[diff].label.toLowerCase() + " weekly"))));
     loadPack(id).then(({ pack, base }) => mini.append(miniMap(base || pack)));
   }
+  main.append(h("h2", { class: "sect" }, "Today, state by state"), h("p", { class: "muted small", style: "margin:-4px 0 10px" }, "One run per state and difficulty each day. For now you can pick either."));
+  const states = [...new Map(INDEX.packs.map((p) => [p.abbr, p.state])).entries()];
+  const sg = h("div", { class: "states" });
+  for (const [abbr, name] of states) {
+    const rows = ["easy", "hard"].map((diff) => {
+      const id = stateDailyPackId(INDEX.packs, abbr, today, diff), meta = INDEX.packs.find((p) => p.id === id);
+      const res = store.getResult(runSid(id, diff, "day"), today);
+      return h("a", { class: "srow " + diff, href: `#/day/${abbr.toLowerCase()}/${diff}` },
+        h("b", {}, DIFFICULTIES[diff].label), h("span", { class: "muted small" }, LABEL[meta.kind]),
+        h("span", { class: "num" }, res ? `${res.score} pts` : "Play"));
+    });
+    sg.append(h("div", { class: "scard" }, h("h3", {}, name), rows));
+  }
+  main.append(sg);
   main.append(h("a", { class: "daily-card free", href: "#/pick" },
     h("div", { class: "dc-body" }, h("div", { class: "eyebrow" }, "Want more?"), h("h2", {}, "Unlimited play"),
-      h("p", { class: "muted small" }, "Pick any mode, state and difficulty and play as many runs as you like. They do not count toward your daily score or streak."))));
+      h("p", { class: "muted small" }, "Pick any mode, state and difficulty and play as many runs as you like. They do not count toward your score or streak."))));
   main.append(h("p", { class: "foot" }, "Plain JS, no accounts, no tracking. Your streak lives in this browser."));
 }
 
 function lockedBar(pack, diff, opts) {
-  const tag = opts.official ? "Daily" : opts.retry ? "Retry: does not count" : "Unlimited";
+  const tag = opts.official ? (opts.scope === "weekly" ? "Weekly" : "Daily") : opts.retry ? "Retry: does not count" : "Unlimited";
   return h("div", { class: "modebar" }, h("div", { class: "prompt-meta" },
     h("span", { class: "pill on" }, tag), h("span", { class: "pill" }, pack.state.name), h("span", { class: "pill" }, LABEL[pack.kind]), h("span", { class: "pill" }, DIFFICULTIES[diff].label)),
-    opts.official ? h("a", { class: "linkbtn", href: "#/home" }, "Back to dailies") : h("a", { class: "linkbtn", href: "#/pick" }, "Change game"));
+    opts.official ? h("a", { class: "linkbtn", href: "#/home" }, "Back") : h("a", { class: "linkbtn", href: "#/pick" }, "Change game"));
 }
 
 /* ---------- play ---------- */
@@ -189,7 +211,8 @@ async function renderPlay(packId, date, opts) {
   const entry = await loadPack(packId);
   const { pack, index, table, byId, base } = entry;
   const { diff, official } = opts;
-  const sid = packId + (diff === "hard" ? "~h" : ""); // Gentle and Expert keep separate results
+  const scope = opts.scope || "day", weekly = scope === "weekly";
+  const sid = runSid(packId, diff, scope); // Gentle, Expert and weekly runs keep separate results
   const prompt = pickPrompt(pack, date, entry.candsFor(diff), diff);
   const answerSet = new Set(prompt.answers);
   const ctx = { index, table, answerSet };
@@ -209,7 +232,7 @@ async function renderPlay(packId, date, opts) {
   const words = prompt.text.split(" ");
   promptEl.textContent = prompt.text;
   const meta = h("div", { class: "prompt-meta" },
-    h("span", { class: "pill" }, `#${prompt.number}`), h("span", { class: "pill" }, isToday ? "Today" : formatDate(date)),
+    h("span", { class: "pill" }, weekly ? "Weekly" : `#${prompt.number}`), h("span", { class: "pill" }, weekly ? "Week of " + formatDate(date) : isToday ? "Today" : formatDate(date)),
     h("span", { class: "pill", title: "Number of valid answers" }, `${prompt.answers.length} valid answers`));
   const slots = h("div", { class: "slots", "aria-label": "Answers" }, Array.from({ length: MAX_ANSWERS }, () => h("span", { class: "slot" })));
   const pips = h("div", { class: "strikes", role: "img", "aria-label": `0 of ${game.maxStrikes || MAX_STRIKES} strikes` }, Array.from({ length: game.maxStrikes || MAX_STRIKES }, () => h("span", { class: "strike-pip" }, "×")));
@@ -303,7 +326,7 @@ async function renderPlay(packId, date, opts) {
   function showResult() {
     const score = totalScore(game);
     if (official) {
-      if (!done) store.saveResult(sid, date, { score, game, live: isToday, number: prompt.number, at: Date.now() });
+      if (!done) store.saveResult(sid, date, { score, game, live: isToday && !weekly, number: prompt.number, at: Date.now() });
       store.clearProgress(sid, date);
     }
     refreshChrome();
@@ -315,7 +338,7 @@ async function renderPlay(packId, date, opts) {
     const shareBtn = h("button", { class: "btn primary", type: "button", onclick: doShare }, svgShare(), "Share result");
     const next = h("span", { class: "num" });
     const res = h("div", { class: "result" },
-      h("div", { class: "eyebrow" }, `${official ? "Official daily" : opts.retry ? "Retry" : "Unlimited"} ${DIFFICULTIES[diff].label} · ${pack.state.name} · ${reason}`),
+      h("div", { class: "eyebrow" }, `${official ? (weekly ? "Official weekly" : "Official daily") : opts.retry ? "Retry" : "Unlimited"} ${DIFFICULTIES[diff].label} · ${pack.state.name} · ${reason}`),
       !official && official_ ? h("p", { class: "small" }, h("b", {}, `Your official score stays ${official_.score}.`), " This run does not count.") : null,
       scoreEl, h("div", { class: "rating" }, rating(score, game.answers.length)),
       h("div", { class: "emoji", "aria-label": "Your result as colored squares" }, emojiLine(game) || "No answers"),
@@ -331,10 +354,10 @@ async function renderPlay(packId, date, opts) {
         h("details", {}, h("summary", {}, `All ${prompt.answers.length} valid answers`),
           h("div", { class: "ans-grid" }, prompt.answers.slice().sort((a, b) => table.get(b).rarity - table.get(a).rarity).map((id) => h("span", {}, h("i", { class: "dot d-" + table.get(id).tier.id, style: "width:9px;height:9px;border-radius:50%;display:inline-block" }), byId.get(id).name))))) : null,
       h("p", { class: "fine" }, "Points come from an estimate based on population. There is no live player data behind them."),
-      isToday && official ? h("p", { class: "small muted" }, "Next daily in ", next) : null,
+      isToday && official && !weekly ? h("p", { class: "small muted" }, "Next daily in ", next) : null,
       h("div", { class: "row" },
-        official ? h("a", { class: "btn", href: `#/free/${packId}/${diff}/${date}` }, "Retry (does not count)") : h("button", { class: "btn primary", type: "button", onclick: () => (opts.retry ? (location.hash = `#/free/${packId}/${diff}`) : route()) }, opts.retry ? "Play a new prompt" : "Play again"),
-        official ? h("a", { class: "btn", href: `#/daily/${diff === "easy" ? "hard" : "easy"}${isToday ? "" : "/" + date}` }, `The ${diff === "easy" ? "Expert" : "Gentle"} daily`) : h("a", { class: "btn", href: "#/home" }, "Today's dailies"),
+        official ? h("a", { class: "btn", href: `#/free/${packId}/${diff}/${date}${weekly ? "/wk" : ""}` }, "Retry (does not count)") : h("button", { class: "btn primary", type: "button", onclick: () => (opts.retry ? (location.hash = `#/free/${packId}/${diff}`) : route()) }, opts.retry ? "Play a new prompt" : "Play again"),
+        official ? h("a", { class: "btn", href: weekly ? `#/weekly/${diff === "easy" ? "hard" : "easy"}` : `#/day/${pack.state.abbr.toLowerCase()}/${diff === "easy" ? "hard" : "easy"}${isToday ? "" : "/" + date}` }, `The ${diff === "easy" ? "Expert" : "Gentle"} ${weekly ? "weekly" : "daily"}`) : h("a", { class: "btn", href: "#/home" }, "Home"),
         h("a", { class: "btn", href: "#/pick" }, "Unlimited")));
     left.replaceChildren(meta, promptEl, res);
     document.body.classList.remove("typing");
@@ -347,7 +370,7 @@ async function renderPlay(packId, date, opts) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
   async function doShare() {
-    const text = shareText(game, { number: prompt.number, stateAbbr: pack.state.abbr, label: "Daily " + DIFFICULTIES[diff].label + " " + ({ counties: "Counties", places: "Towns", food: "Food" })[pack.kind] });
+    const text = shareText(game, { number: prompt.number, stateAbbr: pack.state.abbr, label: (weekly ? "Weekly " : "Daily ") + DIFFICULTIES[diff].label + " " + ({ counties: "Counties", places: "Towns", food: "Food" })[pack.kind] });
     try {
       if (navigator.share && matchMedia("(pointer: coarse)").matches) { await navigator.share({ text }); return; }
       await navigator.clipboard.writeText(text); toast("Copied. Paste it anywhere.");
@@ -376,20 +399,23 @@ async function renderArchive() {
   for (let i = 0; i < 30; i++) {
     const d = addDays(today, -i);
     if (d < EPOCH) break;
-    const rows = ["easy", "hard"].map((diff) => {
-      const id = dailyPackId(INDEX.packs, d, diff), meta = INDEX.packs.find((p) => p.id === id);
-      const sid = id + (diff === "hard" ? "~h" : "");
-      const r = store.getResult(sid, d), prog = !r && store.getProgress(sid, d);
-      if (r) played++;
-      return h("a", { class: "arow", href: `#/daily/${diff}/${d}` },
-        h("b", {}, DIFFICULTIES[diff].label), h("span", { class: "muted small" }, `${meta.abbr} ${LABEL[meta.kind]}`),
-        h("span", { class: "em" }, r ? emojiLine(r.game) || "no answers" : prog ? "in progress" : ""), h("span", { class: "num" }, r ? `${r.score}` : "Play"));
-    });
+    const rows = [];
+    const states = [...new Map(INDEX.packs.map((p) => [p.abbr, p])).keys()];
+    for (const abbr of states) for (const diff of ["easy", "hard"]) {
+      const id = stateDailyPackId(INDEX.packs, abbr, d, diff), meta = INDEX.packs.find((p) => p.id === id);
+      const r = store.getResult(runSid(id, diff, "day"), d);
+      if (!r) continue;
+      played++;
+      rows.push(h("a", { class: "arow", href: `#/day/${abbr.toLowerCase()}/${diff}/${d}` },
+        h("b", {}, `${abbr} ${DIFFICULTIES[diff].label}`), h("span", { class: "muted small" }, LABEL[meta.kind]),
+        h("span", { class: "em" }, emojiLine(r.game) || "no answers"), h("span", { class: "num" }, String(r.score))));
+    }
+    if (!rows.length) rows.push(h("a", { class: "arow", href: "#/home" }, h("span", { class: "muted small" }, i === 0 ? "Nothing played yet" : "Nothing played"), h("span", {}), h("span", {}), h("span", { class: "num" }, i === 0 ? "Play" : "")));
     cal.append(h("div", { class: "day" + (i === 0 ? " today" : "") },
       h("div", { class: "dn" }, h("span", {}, i === 0 ? "Today" : formatDate(d)), h("span", { class: "muted num" }, "#" + puzzleNumber(d))), rows));
   }
   main.append(
-    h("div", { class: "page-h" }, h("h1", {}, "Archive"), h("p", { class: "muted" }, "Every past daily is playable. Your first score on each counts. Only dailies played on their own day count toward your streak.")),
+    h("div", { class: "page-h" }, h("h1", {}, "Archive"), h("p", { class: "muted" }, "Your past state dailies. Any past day is playable from its link, and your first score on each counts. Only dailies played on their own day count toward your streak.")),
     h("div", { class: "panel glass", style: "margin-bottom:14px" }, h("div", { class: "stats" },
       h("div", {}, h("b", {}, String(st.current)), h("span", { class: "small muted" }, "day streak")), h("div", {}, h("b", {}, String(st.best)), h("span", { class: "small muted" }, "best streak")), h("div", {}, h("b", {}, String(played)), h("span", { class: "small muted" }, "dailies played (30 days)")))),
     cal);
@@ -403,7 +429,7 @@ async function renderHelp() {
       h("h2", {}, "The game"),
       h("p", {}, `Every day each state gets one prompt per mode, like "Name a city or town in the Northern part of Kentucky" or "Name a Kentucky food or drink that is a dessert". Type an answer and pick it from the list. You get up to ${MAX_ANSWERS} answers. A wrong answer is a strike: three in Expert, four in Gentle. Text that matches nothing never costs a strike.`),
       h("h2", {}, "Modes"),
-      h("p", {}, "Each day has two official runs: a Gentle daily and an Expert daily, the same for every player. Each uses a different state and mode (Counties, Cities and towns, or Food and drink), picked by the date. Gentle has big answer pools, friendlier prompts and four strikes. Expert has narrow pools and three strikes. You can retry a daily, but only your first score counts. For more, Unlimited play lets you pick any mode, state and difficulty. Those runs never count toward a score or streak."),
+      h("p", {}, "Weekly: one Gentle and one Expert run for everyone, each on a different state and mode that changes every Monday. Daily: every state has its own Gentle and Expert run each day, on that state's counties, towns or food, picked by the date. Gentle has big answer pools and four strikes. Expert has narrow pools and three strikes. You can retry any official run, but only your first score counts. Unlimited play lets you pick any mode, state and difficulty and never counts toward a score or streak."),
       h("h2", {}, "Scoring"),
       h("p", {}, "Each correct answer is worth 10 to 100 points. The less familiar the place, the more it scores. Familiarity is estimated from the Census population estimates base (April 2020):"),
       h("div", { class: "tier-table" }, TIERS.map((t, i) => h("div", {}, h("i", { class: "dot d-" + t.id, style: "width:14px;height:14px;border-radius:50%;display:inline-block" }), h("span", { style: "flex:1" }, t.name), h("span", { class: "muted small" }, `${Math.round(i * 25)} to ${Math.round((i + 1) * 25)} percent rarity`)))),

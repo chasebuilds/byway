@@ -44,7 +44,7 @@ Rules: every prompt has at least 6 and at most half of the state as answers. A r
 
 ## Daily and Unlimited
 
-Two official runs a day, the same for everyone: one **Gentle**, one **Expert**. Each day's state and mode for each are picked by date. Play either, and replay it afterwards with Retry, but only your first score counts (streak and archive use it). **Unlimited** lets you pick mode, difficulty and state before the run starts, and those runs never touch your score or streak. The mode cannot be changed once a run begins.
+**Weekly** (top of the home page): one Gentle (green) and one Expert (purple) run for everyone, each on a different state and mode that changes every Monday. **Daily** (below): every state has its own Gentle and Expert run each day, on that state's counties, towns or food, picked by the date, so players who only know their own state still get a fair run. Each run counts once: your first score stands, and Retry is free. Only state dailies played on their own day feed the streak. For now you can play either difficulty in every state. **Unlimited** lets you pick mode, difficulty and state before the run starts, and those runs never touch your score or streak.
 
 Modes:
 
@@ -81,7 +81,7 @@ Shipped states: Kentucky (120 counties), Tennessee (95), Ohio (88), West Virgini
 
 ```bash
 python -m http.server 8842 --directory docs     # then open http://localhost:8842
-node --test                                      # 96 tests, Node 20+
+node --test                                      # 100 tests, Node 20+
 python tools/build_ky.py                         # rebuild Kentucky
 python tools/build_state.py --state TN           # any state in the STATES table
 python tools/build_state.py --all                # the six shipped states and the index

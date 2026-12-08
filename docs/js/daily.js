@@ -1,5 +1,5 @@
-// The two official dailies: one Gentle, one Expert, the same for every player.
-// The date picks which (state, mode) pack each daily uses; the pack picks the prompt.
+// Official runs: a Weekly Gentle and Weekly Expert (same for everyone, picked by week),
+// and a Daily Gentle and Expert for each state (pack picked by date).
 import { hash32 } from "./seed.js";
 
 export const DIFFS = ["easy", "hard"];
@@ -24,4 +24,34 @@ export function dailiesFor(packs, date) {
 export function randomDateKey(rnd = Math.random, base = "2026-12-01") {
   const d = new Date(Date.parse(base + "T00:00:00Z") + Math.floor(rnd() * 3000) * 86400000);
   return d.toISOString().slice(0, 10);
+}
+
+/** Monday (ISO date key) of the week containing date. */
+export function weekKey(date) {
+  const d = new Date(Date.parse(date + "T00:00:00Z"));
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+/** Pack for the Weekly run: any state and mode, picked by week. Expert never matches Gentle. */
+export function weeklyPackId(packs, date, diff) {
+  const w = weekKey(date), ids = packs.map((p) => p.id).sort();
+  let i = hash32(`weekly:${diff}:${w}`) % ids.length;
+  if (diff === "hard" && i === hash32(`weekly:easy:${w}`) % ids.length) i = (i + 1) % ids.length;
+  return ids[i];
+}
+
+/** Pack for one state's daily run: its counties, towns or food, picked by date. */
+export function stateDailyPackId(packs, abbr, date, diff) {
+  abbr = abbr.toUpperCase(); // home links pass KY, routes pass ky: same pick either way
+  const ids = packs.filter((p) => p.abbr.toLowerCase() === abbr.toLowerCase()).map((p) => p.id).sort();
+  if (!ids.length) return null;
+  let i = hash32(`stateday:${abbr}:${diff}:${date}`) % ids.length;
+  if (diff === "hard" && ids.length > 1 && i === hash32(`stateday:${abbr}:easy:${date}`) % ids.length) i = (i + 1) % ids.length;
+  return ids[i];
+}
+
+/** Result-storage id: weekly runs live apart from daily ones. */
+export function runSid(packId, diff, scope) {
+  return (scope === "weekly" ? "wk~" : "") + packId + (diff === "hard" ? "~h" : "");
 }
