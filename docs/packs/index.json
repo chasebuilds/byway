@@ -1,0 +1,40 @@
+{
+ "format": 1,
+ "packs": [
+  {
+   "id": "ky",
+   "file": "packs/ky-counties.json",
+   "state": "Kentucky",
+   "abbr": "KY",
+   "kind": "counties"
+  },
+  {
+   "id": "tn",
+   "file": "packs/tn-counties.json",
+   "state": "Tennessee",
+   "abbr": "TN",
+   "kind": "counties"
+  },
+  {
+   "id": "oh",
+   "file": "packs/oh-counties.json",
+   "state": "Ohio",
+   "abbr": "OH",
+   "kind": "counties"
+  },
+  {
+   "id": "wv",
+   "file": "packs/wv-counties.json",
+   "state": "West Virginia",
+   "abbr": "WV",
+   "kind": "counties"
+  },
+  {
+   "id": "va",
+   "file": "packs/va-counties.json",
+   "state": "Virginia",
+   "abbr": "VA",
+   "kind": "counties"
+  }
+ ]
+}

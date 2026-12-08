@@ -1,0 +1,4 @@
+shots/
+tools/cache/
+__pycache__/
+node_modules/

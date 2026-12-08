@@ -1,0 +1,13 @@
+{
+  "name": "byway",
+  "version": "1.0.0",
+  "description": "Byway: a daily trivia game where rare answers win. Plain JS, no dependencies.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test",
+    "build:data": "python tools/build_state.py --all",
+    "serve": "python -m http.server 8842 --directory docs"
+  },
+  "engines": { "node": ">=20" }
+}
