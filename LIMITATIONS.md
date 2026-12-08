@@ -11,6 +11,11 @@ Byway is a portfolio-sized game. These are the honest edges.
 - **The daily prompt is computed in the browser from the local date.** Players in different time zones see different "todays" for a few hours. Anyone can read the source and see the day's answers. This is a casual game, not a contest.
 - **Local only.** Results and streaks live in one browser's localStorage. Clearing site data or switching device resets them. There is no leaderboard.
 - **Matching is forgiving, not magic.** It handles case, accents, punctuation, "St." and "Saint", a trailing "County", missing spaces and one typo that points to a single place. It does not handle nicknames or abbreviations.
-- **One pack kind so far.** The engine takes any list of entities with a name and a weight, but only the `counties` prompt generators are written. Other themes (NFL players, Excel functions, Python built-ins) need their own generators and a rarity weight.
+- **Food is hand-typed.** `tools/data/food.tsv` is the only data not computed from a public file. The "fame" score that sets food rarity is my judgement, and the list is short (about 85 foods shared by all states). Names not on the list never cost a strike, so naming "pizza" just says it is not in the list.
+- **Cities and towns come from the Census incorporated-places list.** Unincorporated communities are missing, places are placed by their Census internal point, and each place's county comes from the coarse 1:20,000,000 boundaries, so a place near a county line can land in a neighbour. Consolidated cities (Louisville, Nashville) use their short names.
+- **Schools are not in yet.** A "name a school" mode needs a school list (for example IPEDS) and a familiarity measure.
+- **Gentle mode has few prompt types** (about 7 for counties), so its prompts repeat sooner than Expert's.
+- **Other pack kinds beyond these three** (NFL players, Excel functions and so on) need their own generators.
+- **(older note) One pack kind so far.** The engine takes any list of entities with a name and a weight, but only the `counties` prompt generators are written. Other themes (NFL players, Excel functions, Python built-ins) need their own generators and a rarity weight.
 - **Not tested on real phones.** Layout was checked at 375 x 812 in a desktop browser pane. The iOS keyboard and Safari were not tried.
 - **No audio, no animation preference beyond `prefers-reduced-motion`.**

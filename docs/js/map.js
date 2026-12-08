@@ -42,8 +42,57 @@ export function drawMap(pack, { interactive = false, onTip = null } = {}) {
     },
   };
   if (interactive) {
-    svg.addEventListener("pointermove", (ev) => { const t = ev.target.closest?.(".cty"); onTip && onTip(t ? t.getAttribute("data-id") : null, ev); });
+    svg.addEventListener("pointermove", (ev) => { const t = ev.target.closest?.(".cty, .dot"); onTip && onTip(t ? t.getAttribute("data-id") : null, ev); });
     svg.addEventListener("pointerleave", () => onTip && onTip(null));
   }
+  return api;
+}
+
+/** Cities and towns: county silhouette from the counties pack, places are dots that light up. */
+export function drawPlacesMap(base, pack, opts = {}) {
+  const api = drawMap(base, opts);
+  const byId = new Map(pack.entities.map((e) => [e.id, e]));
+  const dots = el("g", { class: "dots" });
+  api.svg.insertBefore(dots, api.svg.querySelector(".fx"));
+  const dot = new Map();
+  const R = { trodden: 11, offpath: 12, hidden: 14, uncharted: 17 };
+  const at = (id) => byId.get(id);
+  const ensure = (id) => {
+    if (!dot.has(id)) { const e = at(id); const c = el("circle", { cx: e.cx, cy: e.cy, r: 4, class: "dot", "data-id": id }); dots.appendChild(c); dot.set(id, c); }
+    return dot.get(id);
+  };
+  api.centroid = (id) => [at(id).cx, at(id).cy];
+  api.mark = (id, tier) => { const c = ensure(id); c.setAttribute("r", R[tier]); c.setAttribute("class", "dot hit hit-" + tier); };
+  api.strike = (id) => { const c = ensure(id); c.setAttribute("r", 11); c.setAttribute("class", "dot strike"); };
+  api.ghost = (id, tier) => { const c = ensure(id); c.setAttribute("r", 5); c.setAttribute("class", "dot ghost ghost-" + tier); };
+  api.label = (id, text) => ensure(id).setAttribute("aria-label", text);
+  api.paths = new Map();
+  return api;
+}
+
+/** Food and drink: the state glows more with every answer, answers collect in a tray. */
+export function drawFoodMap(base, pack, opts = {}) {
+  const api = drawMap(base, { interactive: false });
+  api.svg.classList.add("foodmap");
+  const [w, h] = base.viewBox;
+  const byId = new Map(pack.entities.map((e) => [e.id, e]));
+  let lit = 0;
+  const tray = document.createElement("div");
+  tray.className = "tray";
+  api.tray = tray;
+  const spot = (n) => [w * (0.25 + ((n * 0.37) % 0.5)), h * (0.3 + ((n * 0.23) % 0.4))];
+  api.centroid = () => spot(lit);
+  api.mark = (id, tier) => {
+    lit++;
+    api.svg.style.setProperty("--lit", String(Math.min(1, lit / 5)));
+    api.svg.setAttribute("class", "map foodmap lit-" + tier);
+    const pill = document.createElement("span");
+    pill.className = "tray-pill d-" + tier; pill.textContent = byId.get(id).name;
+    tray.appendChild(pill);
+  };
+  api.strike = (id) => { const pill = document.createElement("span"); pill.className = "tray-pill d-strike"; pill.textContent = byId.get(id).name; tray.appendChild(pill); };
+  api.ghost = () => {};
+  api.label = () => {};
+  api.paths = new Map();
   return api;
 }

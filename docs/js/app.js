@@ -1,12 +1,11 @@
 import { dateKey, isDateKey, puzzleNumber, addDays, formatDate, EPOCH } from "./seed.js";
 import { buildIndex, suggest } from "./match.js";
 import { rarityTable, TIERS } from "./rarity.js";
-import { allCandidates } from "./prompts.js";
-import { pickPrompt } from "./prompts.js";
+import { allCandidates, pickPrompt, DIFFICULTIES } from "./prompts.js";
 import { isValidSaved, newGame, submit, totalScore, rating, finish, MAX_ANSWERS, MAX_STRIKES } from "./game.js";
 import { shareText, emojiLine } from "./share.js";
 import { createStore, computeStreak } from "./store.js";
-import { drawMap } from "./map.js";
+import { drawMap, drawPlacesMap, drawFoodMap } from "./map.js";
 
 const store = createStore(window.localStorage);
 const params = new URLSearchParams(location.search);
@@ -49,7 +48,8 @@ async function loadPack(id) {
   const meta = (await loadIndex()).packs.find((p) => p.id === id);
   if (!meta) throw new Error("no such pack");
   const pack = await (await fetch(meta.file)).json();
-  const entry = { pack, cands: allCandidates(pack), index: buildIndex(pack.entities), table: rarityTable(pack.entities), byId: new Map(pack.entities.map((e) => [e.id, e])) };
+  const base = pack.mapFrom ? (await loadPack(pack.mapFrom)).pack : pack;
+  const entry = { pack, base, cands: {}, candsFor(d) { return (this.cands[d] ||= allCandidates(pack, d)); }, index: buildIndex(pack.entities), table: rarityTable(pack.entities), byId: new Map(pack.entities.map((e) => [e.id, e])) };
   cache.set(id, entry);
   return entry;
 }
@@ -126,32 +126,51 @@ async function renderPick() {
   hero.insertAdjacentHTML("beforeend", route);
   const grid = h("div", { class: "grid", role: "list" });
   main.append(hero, h("h2", { class: "eyebrow", style: "text-align:center" }, "Pick your state"), grid);
-  for (const meta of INDEX.packs) {
-    const done = store.getResult(meta.id, today);
+  const mode = store.getPref("mode", "places");
+  const diff = store.getPref("diff", "easy");
+  const abbrs = [...new Set(INDEX.packs.map((p) => p.abbr))];
+  for (const ab of abbrs) {
+    const packs = INDEX.packs.filter((p) => p.abbr === ab);
+    const target = packs.find((p) => p.kind === mode) || packs[0];
+    const done = packs.some((p) => store.getResult(p.id + (diff === "hard" ? "~h" : ""), today));
     const mini = h("div", { class: "mini" });
-    const card = h("a", { class: "state-card", href: `#/play/${meta.id}/${today}`, role: "listitem", "aria-label": `${meta.state}${done ? ", done today" : ""}` },
-      mini, h("h3", {}, meta.state),
-      h("div", { class: "meta" }, h("span", {}, "counties"), h("span", { class: "badge " + (done ? "done" : "go") }, done ? "Done today" : "Play today")));
+    const card = h("a", { class: "state-card", href: `#/play/${target.id}/${today}`, role: "listitem", "aria-label": `${target.state}${done ? ", done today" : ""}` },
+      mini, h("h3", {}, target.state),
+      h("div", { class: "meta" }, h("span", {}, packs.map((p) => p.label.split(" ")[0]).join(" · ")), h("span", { class: "badge " + (done ? "done" : "go") }, done ? "Done today" : "Play today")));
     grid.append(card);
-    loadPack(meta.id).then(({ pack }) => { mini.append(miniMap(pack)); card.querySelector(".meta span").textContent = `${pack.entities.length} counties`; });
+    loadPack(packs[0].id).then(({ pack }) => mini.append(miniMap(pack)));
   }
   main.append(h("p", { class: "foot" }, "Plain JS, no accounts, no tracking. Your streak lives in this browser."));
 }
 
+/* ---------- mode and difficulty bar ---------- */
+function modeBar(pack, packId, date, diff, page = "play") {
+  const modes = INDEX.packs.filter((p) => p.abbr === pack.state.abbr);
+  const link = (id) => `#/${page}/${id}` + (page === "play" ? `/${date}` : "");
+  const bar = h("div", { class: "modebar", role: "group", "aria-label": "Game mode" },
+    h("div", { class: "seg", role: "tablist" }, modes.map((m) => h("a", { href: link(m.id), role: "tab", "aria-selected": String(m.id === packId), class: m.id === packId ? "on" : "" }, m.label))),
+    h("div", { class: "seg", role: "group", "aria-label": "Difficulty" }, Object.entries(DIFFICULTIES).map(([k, v]) => h("button", { type: "button", class: k === diff ? "on" : "", "aria-pressed": String(k === diff), title: v.note, onclick: () => { store.setPref("diff", k); route(); } }, v.label))));
+  return bar;
+}
+
 /* ---------- play ---------- */
 async function renderPlay(packId, date) {
-  const { pack, index, table, byId, cands } = await loadPack(packId);
-  const prompt = pickPrompt(pack, date, cands);
+  const entry = await loadPack(packId);
+  const { pack, index, table, byId, base } = entry;
+  const diff = store.getPref("diff", "easy");
+  const sid = packId + (diff === "hard" ? "~h" : ""); // Gentle and Expert keep separate results
+  store.setPref("mode", pack.kind);
+  const prompt = pickPrompt(pack, date, entry.candsFor(diff), diff);
   const answerSet = new Set(prompt.answers);
   const ctx = { index, table, answerSet };
   const isToday = date === clock();
   // Saved games from a different prompt or a rebuilt pack are discarded, never trusted.
   const key = prompt.type + ":" + prompt.key;
   const valid = (g) => isValidSaved(g, key, (id) => byId.has(id));
-  const savedRes = store.getResult(packId, date);
+  const savedRes = store.getResult(sid, date);
   const done = valid(savedRes && savedRes.game) ? savedRes : null;
-  const prog = store.getProgress(packId, date);
-  let game = done ? done.game : valid(prog) ? prog : newGame(packId, prompt);
+  const prog = store.getProgress(sid, date);
+  let game = done ? done.game : valid(prog) ? prog : newGame(sid, prompt);
   const noun = pack.noun;
 
   // ----- left panel
@@ -162,34 +181,35 @@ async function renderPlay(packId, date) {
     h("span", { class: "pill" }, `#${prompt.number}`), h("span", { class: "pill" }, isToday ? "Today" : formatDate(date)),
     h("span", { class: "pill", title: "Number of valid answers" }, `${prompt.answers.length} valid answers`));
   const slots = h("div", { class: "slots", "aria-label": "Answers" }, Array.from({ length: MAX_ANSWERS }, () => h("span", { class: "slot" })));
-  const pips = h("div", { class: "strikes", role: "img", "aria-label": "0 of 3 strikes" }, Array.from({ length: MAX_STRIKES }, () => h("span", { class: "strike-pip" }, "×")));
+  const pips = h("div", { class: "strikes", role: "img", "aria-label": `0 of ${game.maxStrikes || MAX_STRIKES} strikes` }, Array.from({ length: game.maxStrikes || MAX_STRIKES }, () => h("span", { class: "strike-pip" }, "×")));
   const live = h("div", { class: "score-live num" });
   const top = h("div", { class: "slots" }, slots, h("span", { class: "score-live num", id: "score" }), pips);
   const left = h("section", { class: "panel glass prompt-card" }, meta, promptEl);
   const mapCard = h("section", { class: "panel glass map-card", "aria-label": "Map" });
   const sr = h("div", { class: "sr", role: "status", "aria-live": "polite" });
   const play = h("div", { class: "play" }, left, mapCard, sr);
-  main.append(play);
+  main.append(modeBar(pack, packId, date, diff), play);
 
   // ----- map
   const tip = h("div", { class: "tip", hidden: true });
   document.body.append(tip);
   const revealed = new Set();
-  const map = drawMap(pack, { interactive: true, onTip(id, ev) {
+  const mapFn = pack.kind === "places" ? (o) => drawPlacesMap(base, pack, o) : pack.kind === "food" ? (o) => drawFoodMap(base, pack, o) : (o) => drawMap(pack, o);
+  const map = mapFn({ interactive: true, onTip(id, ev) {
     if (!id || !(revealed.has(id) || game.over)) { tip.hidden = true; return; }
     const e = byId.get(id); const t = table.get(id);
     tip.textContent = revealed.has(id) || game.over ? `${e.name}${answerSet.has(id) ? "  ·  " + t.points + " pts" : ""}` : "";
     tip.style.left = ev.clientX + "px"; tip.style.top = ev.clientY + "px"; tip.hidden = false;
   } });
   const legend = h("div", { class: "legend" }, TIERS.map((t) => h("span", {}, h("i", { class: "d-" + t.id }), t.name)));
-  mapCard.append(map.svg, legend);
+  mapCard.append(map.svg, map.tray || "", legend);
   const cleanup = new MutationObserver(() => { if (!document.body.contains(main.firstChild)) { tip.remove(); cleanup.disconnect(); } });
   cleanup.observe(main, { childList: true });
 
   const paint = (g) => {
     g.answers.forEach((a, i) => { slots.children[i].className = "slot t-" + a.tier; revealed.add(a.id); map.mark(a.id, a.tier); map.label(a.id, byId.get(a.id).name); });
     g.strikes.forEach((s, i) => { pips.children[i].classList.add("on"); revealed.add(s.id); map.strike(s.id); });
-    pips.setAttribute("aria-label", `${g.strikes.length} of ${MAX_STRIKES} strikes`);
+    pips.setAttribute("aria-label", `${g.strikes.length} of ${game.maxStrikes || MAX_STRIKES} strikes`);
     top.querySelector("#score").innerHTML = `<b>${totalScore(g)}</b> pts`;
   };
   paint(game);
@@ -224,13 +244,13 @@ async function renderPlay(packId, date) {
   });
   form.addEventListener("submit", (ev) => { ev.preventDefault(); const pickd = sel >= 0 && shown[sel] ? shown[sel].name : input.value; doSubmit(pickd); });
 
-  const persist = () => store.saveProgress(packId, date, game);
+  const persist = () => store.saveProgress(sid, date, game);
   function say(cls, ...kids) { hint.className = "hint " + cls; hint.replaceChildren(...kids); }
   function doSubmit(text) {
     if (!text.trim() || game.over) return;
     const r = submit(game, text, ctx);
     const ev = r.event;
-    if (ev.type === "unknown") { say("bad", `No ${noun.one} by that name in ${pack.state.name}. Check the spelling. No strike.`); return; }
+    if (ev.type === "unknown") { say("bad", pack.kind === "food" ? `Not in Byway's ${pack.state.name} food list. Try another. No strike.` : `No ${noun.one} by that name in ${pack.state.name}. Check the spelling. No strike.`); return; }
     if (ev.type === "ambiguous") { say("bad", "Did you mean " + ev.candidates.map((c) => c.name).join(" or ") + "? No strike."); return; }
     if (ev.type === "duplicate") { say("bad", `Already used ${ev.entity.name}.`); input.value = ""; renderChips(); return; }
     game = r.game; input.value = ""; sel = -1; renderChips(); persist();
@@ -241,8 +261,8 @@ async function renderPlay(packId, date) {
       if ((a.tier === "uncharted" || a.tier === "hidden") && navigator.vibrate) navigator.vibrate(a.tier === "uncharted" ? [30, 40, 60] : 25);
       say("good", h("span", { class: "tag", style: `background:var(--t-${a.tier})` }, TIER[a.tier].name), `${ev.entity.name}: +${a.points}` + (ev.fuzzy ? " (read as " + ev.entity.name + ")" : ""));
     } else if (ev.type === "strike") {
-      const i = game.strikes.length - 1; pips.children[i].classList.add("on"); pips.setAttribute("aria-label", `${game.strikes.length} of ${MAX_STRIKES} strikes`); revealed.add(ev.entity.id); map.strike(ev.entity.id);
-      say("bad", `${ev.entity.name} does not fit this prompt. Strike ${game.strikes.length} of ${MAX_STRIKES}.`);
+      const i = game.strikes.length - 1; pips.children[i].classList.add("on"); pips.setAttribute("aria-label", `${game.strikes.length} of ${game.maxStrikes || MAX_STRIKES} strikes`); revealed.add(ev.entity.id); map.strike(ev.entity.id);
+      say("bad", `${ev.entity.name} does not fit this prompt. Strike ${game.strikes.length} of ${game.maxStrikes || MAX_STRIKES}.`);
     }
     top.querySelector("#score").innerHTML = `<b>${totalScore(game)}</b> pts`;
     if (game.over) setTimeout(showResult, ev.type === "correct" ? 1100 : 700);
@@ -252,14 +272,14 @@ async function renderPlay(packId, date) {
   function showResult() {
     const score = totalScore(game);
     const first = !done;
-    if (first) store.saveResult(packId, date, { score, game, live: isToday, number: prompt.number, at: Date.now() });
-    store.clearProgress(packId, date);
+    if (first) store.saveResult(sid, date, { score, game, live: isToday, number: prompt.number, at: Date.now() });
+    store.clearProgress(sid, date);
     refreshChrome(packId);
     for (const a of prompt.answers) if (!revealed.has(a) ) map.ghost(a, table.get(a).tier.id);
     const st = computeStreak(store.liveDates(), clock());
     const missed = prompt.answers.filter((id) => !game.answers.some((a) => a.id === id)).sort((a, b) => table.get(b).rarity - table.get(a).rarity);
     const scoreEl = h("div", { class: "big num", "aria-live": "polite" }, "0");
-    const reason = game.reason === "strikes" ? "Three strikes." : game.reason === "five" ? "Five answers." : "Run ended early.";
+    const reason = game.reason === "strikes" ? "Out of strikes." : game.reason === "five" ? "Five answers." : "Run ended early.";
     const shareBtn = h("button", { class: "btn primary", type: "button", onclick: doShare }, svgShare(), "Share result");
     const next = h("span", { class: "num" });
     const res = h("div", { class: "result" },
@@ -282,7 +302,7 @@ async function renderPlay(packId, date) {
       h("div", { class: "row" }, isToday ? h("a", { class: "btn", href: `#/play/${packId}/${addDays(date, -1)}` }, "Play yesterday") : null, h("a", { class: "btn", href: "#/pick" }, "Another state")));
     left.replaceChildren(meta, promptEl, res);
     document.body.classList.remove("typing");
-    sr.textContent = `Run over. ${reason} You scored ${score} points: ${game.answers.length} correct, ${game.strikes.length} of ${MAX_STRIKES} strikes. Rating: ${rating(score, game.answers.length)}.`;
+    sr.textContent = `Run over. ${reason} You scored ${score} points: ${game.answers.length} correct, ${game.strikes.length} of ${game.maxStrikes || MAX_STRIKES} strikes. Rating: ${rating(score, game.answers.length)}.`;
     // count-up
     const t0 = performance.now();
     const step = (t) => { const k = Math.min(1, (t - t0) / 900); scoreEl.textContent = String(Math.round(score * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); };
@@ -291,7 +311,7 @@ async function renderPlay(packId, date) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
   async function doShare() {
-    const text = shareText(game, { number: prompt.number, stateAbbr: pack.state.abbr });
+    const text = shareText(game, { number: prompt.number, stateAbbr: pack.state.abbr, label: ({ counties: "Counties", places: "Towns", food: "Food" })[pack.kind] + (diff === "hard" ? " Expert" : "") });
     try {
       if (navigator.share && matchMedia("(pointer: coarse)").matches) { await navigator.share({ text }); return; }
       await navigator.clipboard.writeText(text); toast("Copied. Paste it anywhere.");
@@ -313,7 +333,9 @@ function svgShare() {
 
 /* ---------- archive ---------- */
 async function renderArchive(packId) {
-  const { pack, cands } = await loadPack(packId);
+  const { pack } = await loadPack(packId);
+  const diff = store.getPref("diff", "easy");
+  const sid = packId + (diff === "hard" ? "~h" : "");
   const today = clock();
   const st = computeStreak(store.liveDates(), today);
   let played = 0;
@@ -321,8 +343,8 @@ async function renderArchive(packId) {
   for (let i = 0; i < 30; i++) {
     const d = addDays(today, -i);
     if (d < EPOCH) break;
-    const r = store.getResult(packId, d);
-    const prog = !r && store.getProgress(packId, d);
+    const r = store.getResult(sid, d);
+    const prog = !r && store.getProgress(sid, d);
     if (r) played++;
     cal.append(h("a", { class: "day" + (i === 0 ? " today" : ""), href: `#/play/${packId}/${d}` },
       h("div", { class: "dn" }, h("span", {}, i === 0 ? "Today" : formatDate(d)), h("span", { class: "muted num" }, "#" + puzzleNumber(d))),
@@ -330,6 +352,7 @@ async function renderArchive(packId) {
       h("div", { class: "small muted" }, r ? `${r.score} pts` : prog ? "Resume" : "Play")));
   }
   main.append(
+    modeBar(pack, packId, today, diff, "archive"),
     h("div", { class: "page-h" }, h("div", { class: "eyebrow" }, pack.state.name), h("h1", {}, "Archive"),
       h("p", { class: "muted" }, "Every past day is playable. Only a puzzle played on its own day counts toward your streak.")),
     h("div", { class: "panel glass", style: "margin-bottom:14px" }, h("div", { class: "stats" },
@@ -343,7 +366,9 @@ async function renderHelp(packId) {
   main.append(h("div", { class: "page-h" }, h("div", { class: "eyebrow" }, "How it works"), h("h1", {}, "Rare answers win")),
     h("article", { class: "panel glass prose" },
       h("h2", {}, "The game"),
-      h("p", {}, `Every day each state gets one prompt, like "Name a county that borders Tennessee". Type an answer and pick it from the list. You get up to ${MAX_ANSWERS} answers. Three wrong ${pack.noun.many} (strikes) end the run early. Names that match nothing never cost a strike. A one-letter typo is read as the county it is closest to, so it can cost a strike if that county is wrong.`),
+      h("p", {}, `Every day each state gets one prompt per mode, like "Name a city or town in the Northern part of Kentucky" or "Name a Kentucky food or drink that is a dessert". Type an answer and pick it from the list. You get up to ${MAX_ANSWERS} answers. A wrong answer is a strike: three in Expert, four in Gentle. Text that matches nothing never costs a strike.`),
+      h("h2", {}, "Modes"),
+      h("p", {}, "Counties, Cities and towns, and Food and drink. Gentle prompts have big answer pools and friendlier wording, with four strikes. Expert prompts are narrower, with three strikes. Gentle and Expert keep separate results."),
       h("h2", {}, "Scoring"),
       h("p", {}, "Each correct answer is worth 10 to 100 points. The less familiar the place, the more it scores. Familiarity is estimated from the Census population estimates base (April 2020):"),
       h("div", { class: "tier-table" }, TIERS.map((t, i) => h("div", {}, h("i", { class: "dot d-" + t.id, style: "width:14px;height:14px;border-radius:50%;display:inline-block" }), h("span", { style: "flex:1" }, t.name), h("span", { class: "muted small" }, `${Math.round(i * 25)} to ${Math.round((i + 1) * 25)} percent rarity`)))),
@@ -351,7 +376,7 @@ async function renderHelp(packId) {
       h("h2", {}, "Be honest about the numbers"),
       h("p", {}, "Byway has no server, so it cannot know what other players typed. Rarity is a deterministic estimate, the same for everybody, and the game never shows a made-up \"X percent of players\" figure."),
       h("h2", {}, "Matching"),
-      h("p", {}, 'Case, accents, punctuation and a trailing "County" are ignored. "St." and "Saint" match. One typo is read as the single place it is closest to, which can score or can cost a strike.'),
+      h("p", {}, 'Case, accents, punctuation and a trailing "County" are ignored. "St." and "Saint" match. Autocomplete forgives typos and swapped letters and shows its best guesses as you type. If you press Go on a misspelling, it is read as the single closest name, which can score or can cost a strike.'),
       h("h2", {}, "Streaks and privacy"),
       h("p", {}, "Results and streaks are kept in this browser with localStorage. Nothing is sent anywhere. A streak counts days you finished that day's puzzle on its own day, in any state."),
       h("h2", {}, `Data: ${pack.state.name}`),

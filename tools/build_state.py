@@ -36,6 +36,9 @@ UA = "byway-builder/1.0 (open-source portfolio project)"
 
 URL_SHP = "https://www2.census.gov/geo/tiger/GENZ2020/shp/cb_2020_us_county_20m.zip"
 URL_ADJ = "https://www2.census.gov/geo/docs/reference/county_adjacency.txt"
+URL_PLACES = ("https://www2.census.gov/programs-surveys/popest/datasets/"
+              "2020-2023/cities/totals/sub-est2023.csv")
+URL_GAZ = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2020_Gazetteer/2020_Gaz_place_national.zip"
 URL_POP = ("https://www2.census.gov/programs-surveys/popest/datasets/"
            "2020-2023/counties/totals/co-est2023-alldata.csv")
 
@@ -185,7 +188,7 @@ def build_paths(recs, width=1000.0, tol_px=0.9):
         res[d["GEOID"]] = ("".join(segs), round(cx, 1), round(cy, 1),
                            sum(p[1] for r in rings for p in r) / max(1, sum(len(r) for r in rings)),
                            sum(p[0] for r in rings for p in r) / max(1, sum(len(r) for r in rings)))
-    return int(width), h, res
+    return int(width), h, res, proj
 
 
 # ---------------------------------------------------------------- tables
@@ -314,7 +317,7 @@ def build(abbr):
     except Exception as e:  # network or layout change: seats are optional
         print("  seats unavailable:", e)
         seats = {}
-    w, h, geo = build_paths([(d, rings) for d, rings in recs])
+    w, h, geo, proj = build_paths([(d, rings) for d, rings in recs])
     lats = sorted(g[3] for g in geo.values())
     lons = sorted(g[4] for g in geo.values())
     third = len(lats) // 3
@@ -370,6 +373,7 @@ def build(abbr):
         "regionNote": "Regions are computed from county centroids: outer thirds of the state by latitude and longitude (Northwestern, Southern, and so on).",
         "entities": ents,
     }
+    build_places(abbr, recs, ents, proj, w, h, lat_cuts, lon_cuts)
     os.makedirs(OUT, exist_ok=True)
     fn = os.path.join(OUT, "%s-counties.json" % abbr.lower())
     with open(fn, "w", encoding="utf-8") as f:
@@ -379,10 +383,94 @@ def build(abbr):
     return pack
 
 
+def point_in_rings(x, y, rings):
+    inside = False
+    for r in rings:
+        j = len(r) - 1
+        for i in range(len(r)):
+            xi, yi, xj, yj = r[i][0], r[i][1], r[j][0], r[j][1]
+            if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+                inside = not inside
+            j = i
+    return inside
+
+
+def clean_place(raw):
+    n = re.sub(r" \((balance|pt\.)\)$", "", raw)
+    n = re.sub(r" (metro|metropolitan|urban county|consolidated) government$", "", n)
+    n = re.sub(r" (city|town|village|borough|municipality)$", "", n)
+    n = n.split("/")[0]
+    if "urban county" in raw or "metropolitan government" in raw:
+        n = re.sub(r" urban county$", "", n).split("-")[0]
+    return n.strip()
+
+
+def build_places(abbr, recs, county_ents, proj, w, h, lat_cuts, lon_cuts):
+    """Incorporated places (cities, towns, villages) with population, county and map position."""
+    fips = STATES[abbr][0]
+    pop = {}
+    with open(fetch(URL_PLACES, "sub-est2023.csv"), encoding="latin-1", newline="") as f:
+        for r in csv.DictReader(f):
+            if r["SUMLEV"] == "162" and r["STATE"] == fips and r["FUNCSTAT"] in ("A", "F"):
+                pop[fips + r["PLACE"]] = (r["NAME"], int(r["ESTIMATESBASE2020"]))
+    gaz = {}
+    with zipfile.ZipFile(fetch(URL_GAZ, "gaz_place.zip")) as z:
+        txt = z.read(z.namelist()[0]).decode("latin-1").splitlines()
+    for line in txt[1:]:
+        c = [x.strip() for x in line.split("	")]
+        if len(c) >= 12 and c[1] in pop:
+            gaz[c[1]] = (float(c[10]), float(c[11]))
+    cty_name = {e["id"]: e for e in county_ents}
+    cty_rings = [(d["GEOID"], rings) for d, rings in recs]
+    places = []
+    for gid, (raw, p) in pop.items():
+        if gid not in gaz or p <= 0:
+            continue
+        lat, lon = gaz[gid]
+        cid = next((g for g, rings in cty_rings if point_in_rings(lon, lat, rings)), None)
+        if cid is None:  # 20m boundaries clip coasts and rivers: take the nearest centroid
+            cid = min(county_ents, key=lambda e: (e["lat"] - lat) ** 2 + (e["lon"] - lon) ** 2)["id"]
+        x, y = proj((lon, lat))
+        c = cty_name[cid]
+        places.append({"id": "p" + gid, "name": clean_place(raw), "pop": p, "cid": cid, "county": c["name"],
+                       "seat": False, "lat": round(lat, 3), "lon": round(lon, 3), "cx": round(x, 1), "cy": round(y, 1),
+                       "region": region_label(lat, lon, lat_cuts, lon_cuts)})
+    for pl in places:
+        pl["seat"] = bool(cty_name[pl["cid"]]["seat"]) and pl["name"].lower() == cty_name[pl["cid"]]["seat"].lower()
+    seen = {}
+    for pl in places:
+        seen.setdefault(pl["name"], []).append(pl)
+    for name, group in seen.items():  # same name twice in one state: add the county
+        if len(group) > 1:
+            for pl in group:
+                pl["name"] = "%s (%s)" % (name, pl["county"])
+    places.sort(key=lambda e: e["name"])
+    pack = {"format": 1, "kind": "places", "id": abbr.lower() + "-places",
+            "state": {"abbr": abbr, "name": STATES[abbr][1], "fips": fips}, "mapFrom": abbr.lower(),
+            "title": "%s cities and towns" % STATES[abbr][1], "noun": {"one": "city or town", "many": "cities and towns"},
+            "viewBox": [w, h],
+            "sources": [
+                {"what": "Places and population", "name": "Census Population Estimates, incorporated places, April 1 2020 base", "year": 2020, "url": URL_PLACES},
+                {"what": "Place locations", "name": "Census 2020 Gazetteer, places (internal points)", "year": 2020, "url": URL_GAZ},
+                {"what": "Counties", "name": "Census cartographic boundary file, 1:20,000,000 (point in county)", "year": 2020,
+                 "url": "https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html"}],
+            "regionNote": "Regions use the same outer-thirds rule as the county pack, applied to each place's internal point.",
+            "entities": places}
+    fn = os.path.join(OUT, "%s-places.json" % abbr.lower())
+    os.makedirs(OUT, exist_ok=True)
+    with open(fn, "w", encoding="utf-8") as f:
+        json.dump(pack, f, separators=(",", ":"), ensure_ascii=False)
+    print("  %d places, %.0f KB" % (len(places), os.path.getsize(fn) / 1024))
+
+
 def write_index(abbrs):
-    idx = {"format": 1, "packs": [
-        {"id": a.lower(), "file": "packs/%s-counties.json" % a.lower(),
-         "state": STATES[a][1], "abbr": a, "kind": "counties"} for a in abbrs]}
+    idx = {"format": 1, "packs": []}
+    for a in abbrs:
+        for suffix, kind, label in (("", "counties", "Counties"), ("-places", "places", "Cities and towns"), ("-food", "food", "Food and drink")):
+            fn = ("%s-counties" % a.lower()) if suffix == "" else ("%s%s" % (a.lower(), suffix))
+            if os.path.exists(os.path.join(OUT, fn + ".json")):
+                idx["packs"].append({"id": a.lower() + suffix, "file": "packs/%s.json" % fn, "state": STATES[a][1],
+                                     "abbr": a, "kind": kind, "label": label})
     with open(os.path.join(OUT, "index.json"), "w", encoding="utf-8") as f:
         json.dump(idx, f, indent=1)
 
@@ -390,16 +478,22 @@ def write_index(abbrs):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--state", action="append", help="USPS code, repeatable (e.g. --state TN)")
+    ap.add_argument("--index", action="store_true", help="rewrite packs/index.json from the pack files present")
     ap.add_argument("--all", action="store_true", help="build the five shipped states and the index")
     a = ap.parse_args(argv)
     todo = SHIP if a.all else [s.upper() for s in (a.state or [])]
-    if not todo:
+    if not todo and not a.index:
         ap.error("give --state XX or --all")
     for s in todo:
         if s not in STATES:
             ap.error("unknown state %s; add it to STATES" % s)
         build(s)
     if a.all:
+        write_index(SHIP)
+        import build_food  # food packs are curated, not downloaded
+        build_food.main()
+        write_index(SHIP)
+    if a.index:
         write_index(SHIP)
 
 

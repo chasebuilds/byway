@@ -6,35 +6,120 @@
    "file": "packs/ky-counties.json",
    "state": "Kentucky",
    "abbr": "KY",
-   "kind": "counties"
+   "kind": "counties",
+   "label": "Counties"
+  },
+  {
+   "id": "ky-places",
+   "file": "packs/ky-places.json",
+   "state": "Kentucky",
+   "abbr": "KY",
+   "kind": "places",
+   "label": "Cities and towns"
+  },
+  {
+   "id": "ky-food",
+   "file": "packs/ky-food.json",
+   "state": "Kentucky",
+   "abbr": "KY",
+   "kind": "food",
+   "label": "Food and drink"
   },
   {
    "id": "tn",
    "file": "packs/tn-counties.json",
    "state": "Tennessee",
    "abbr": "TN",
-   "kind": "counties"
+   "kind": "counties",
+   "label": "Counties"
+  },
+  {
+   "id": "tn-places",
+   "file": "packs/tn-places.json",
+   "state": "Tennessee",
+   "abbr": "TN",
+   "kind": "places",
+   "label": "Cities and towns"
+  },
+  {
+   "id": "tn-food",
+   "file": "packs/tn-food.json",
+   "state": "Tennessee",
+   "abbr": "TN",
+   "kind": "food",
+   "label": "Food and drink"
   },
   {
    "id": "oh",
    "file": "packs/oh-counties.json",
    "state": "Ohio",
    "abbr": "OH",
-   "kind": "counties"
+   "kind": "counties",
+   "label": "Counties"
+  },
+  {
+   "id": "oh-places",
+   "file": "packs/oh-places.json",
+   "state": "Ohio",
+   "abbr": "OH",
+   "kind": "places",
+   "label": "Cities and towns"
+  },
+  {
+   "id": "oh-food",
+   "file": "packs/oh-food.json",
+   "state": "Ohio",
+   "abbr": "OH",
+   "kind": "food",
+   "label": "Food and drink"
   },
   {
    "id": "wv",
    "file": "packs/wv-counties.json",
    "state": "West Virginia",
    "abbr": "WV",
-   "kind": "counties"
+   "kind": "counties",
+   "label": "Counties"
+  },
+  {
+   "id": "wv-places",
+   "file": "packs/wv-places.json",
+   "state": "West Virginia",
+   "abbr": "WV",
+   "kind": "places",
+   "label": "Cities and towns"
+  },
+  {
+   "id": "wv-food",
+   "file": "packs/wv-food.json",
+   "state": "West Virginia",
+   "abbr": "WV",
+   "kind": "food",
+   "label": "Food and drink"
   },
   {
    "id": "va",
    "file": "packs/va-counties.json",
    "state": "Virginia",
    "abbr": "VA",
-   "kind": "counties"
+   "kind": "counties",
+   "label": "Counties"
+  },
+  {
+   "id": "va-places",
+   "file": "packs/va-places.json",
+   "state": "Virginia",
+   "abbr": "VA",
+   "kind": "places",
+   "label": "Cities and towns"
+  },
+  {
+   "id": "va-food",
+   "file": "packs/va-food.json",
+   "state": "Virginia",
+   "abbr": "VA",
+   "kind": "food",
+   "label": "Food and drink"
   }
  ]
 }

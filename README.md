@@ -40,9 +40,21 @@ Rank keeps the tiers evenly filled. The log term separates a county that is bare
 
 Rules: every prompt has at least 6 and at most half of the state as answers. A run ends after **5 answers or 3 strikes**. Text that matches no county never costs a strike. A one-letter typo is read as the county it is closest to, so it can cost a strike if that county is wrong. Reusing an answer is free and scores nothing.
 
+## Modes
+
+Pick a state, then a mode and a difficulty:
+
+| Mode | What you name | Data |
+|---|---|---|
+| Counties | a county (or county or city in Virginia) | Census |
+| Cities and towns | an incorporated place, shown as a dot on the state map | Census places, population and location |
+| Food and drink | a food or drink linked to the state (foods from other states are wrong answers) | hand-curated list, see LIMITATIONS |
+
+**Gentle** (default) uses prompts with big answer pools and friendly wording, and gives four strikes. **Expert** uses narrow pools and three strikes. Results are kept separately for each. Autocomplete forgives typos, dropped letters and swapped letters as you type.
+
 ## Prompts
 
-Each state gets a prompt per day from the same seed on every device (`FNV-1a` of pack and date, rotated through a seeded shuffle of prompt types so a type does not repeat until all have had a turn). There are **42 generators** (about 39 to 41 produce valid prompts in a given state), such as: borders a named state, population under or over N, population band, starts or ends with a letter, neighbours of a named county, two steps from a county, compass region, name length, contains or lacks a letter, double letters, suffixes and prefixes, county seat starts with a letter, seat shares the county's name, most or least populous, largest or smallest by area, density, number of neighbours, touches a big county, northernmost, southernmost, easternmost, westernmost, alphabetical edges. Every answer list is computed from the data. Nothing is typed by hand.
+Each state gets a prompt per day from the same seed on every device (`FNV-1a` of pack and date, rotated through a seeded shuffle of prompt types so a type does not repeat until all have had a turn). There are **70 prompt generators** across the three modes (counties 42, cities and towns, food). In Gentle mode only friendly types with big answer pools are used, such as: borders a named state, population under or over N, population band, starts or ends with a letter, neighbours of a named county, two steps from a county, compass region, name length, contains or lacks a letter, double letters, suffixes and prefixes, county seat starts with a letter, seat shares the county's name, most or least populous, largest or smallest by area, density, number of neighbours, touches a big county, northernmost, southernmost, easternmost, westernmost, alphabetical edges. Every answer list is computed from the data. Nothing is typed by hand.
 
 ## Data and credits
 
@@ -53,6 +65,8 @@ Built by [`tools/build_state.py`](tools/build_state.py) (Python standard library
 | Boundaries, names, FIPS, land area | U.S. Census Bureau cartographic boundary file, 1:20,000,000 (shapefile, parsed with `struct`) | 2020 |
 | Neighbouring counties | Census county adjacency file | 2020 |
 | Population | Census population estimates base, `ESTIMATESBASE2020` (April 1, 2020; the 2020 Census count in the Vintage 2023 series) | 2020 |
+| Cities and towns | Census Population Estimates (incorporated places, April 2020 base) and the 2020 Gazetteer (internal points) | 2020 |
+| Food list | hand-curated in `tools/data/food.tsv` | 2026 |
 | County seats | Wikipedia, *List of counties in &lt;State&gt;* | 2026 |
 
 Census data is public domain. Wikipedia text is CC BY-SA 4.0; only county seat names are taken. See [LIMITATIONS.md](LIMITATIONS.md) for caveats.
@@ -63,7 +77,7 @@ Shipped states: Kentucky (120 counties), Tennessee (95), Ohio (88), West Virgini
 
 ```bash
 python -m http.server 8842 --directory docs     # then open http://localhost:8842
-node --test                                      # 67 tests, Node 20+
+node --test                                      # 89 tests, Node 20+
 python tools/build_ky.py                         # rebuild Kentucky
 python tools/build_state.py --state TN           # any state in the STATES table
 python tools/build_state.py --all                # the five shipped states and the index

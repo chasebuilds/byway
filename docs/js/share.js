@@ -9,7 +9,7 @@ export function emojiLine(g) {
   return g.answers.map((a) => EMO[a.tier]).join("") + g.strikes.map(() => STRIKE_EMOJI).join("");
 }
 
-export function shareText(g, { number, stateAbbr }) {
+export function shareText(g, { number, stateAbbr, label = "" }) {
   const score = totalScore(g);
-  return `Byway #${number} ${stateAbbr}  ${score} pts  ${rating(score, g.answers.length)}\n${emojiLine(g) || "(no answers)"}\n${SITE}`;
+  return `Byway #${number} ${stateAbbr}${label ? " " + label : ""}  ${score} pts  ${rating(score, g.answers.length)}\n${emojiLine(g) || "(no answers)"}\n${SITE}`;
 }

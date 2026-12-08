@@ -219,3 +219,21 @@ details summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
   body.typing .map { max-height: 27vh; }
 }
 @media (max-width: 560px) { .map-card { margin: 0 -6px; border-radius: 20px; } }
+
+/* mode + difficulty bar, places dots, food tray */
+.modebar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.seg { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--glass); border: 1px solid var(--glass-edge); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); gap: 2px; }
+.seg a, .seg button { border: 0; background: none; text-decoration: none; padding: 8px 15px; border-radius: 999px; font-weight: 700; font-size: 14px; color: var(--ink-2); min-height: 36px; display: inline-flex; align-items: center; }
+.seg .on { background: var(--ink); color: var(--paper); }
+.dot { fill: color-mix(in srgb, var(--ink) 18%, transparent); stroke: none; transition: fill .4s; }
+.dot.hit { stroke: var(--paper-2); stroke-width: 1.800; }
+.dot.hit-trodden { fill: var(--t-trodden); } .dot.hit-offpath { fill: var(--t-offpath); } .dot.hit-hidden { fill: var(--t-hidden); } .dot.hit-uncharted { fill: var(--t-uncharted); }
+.dot.strike { fill: var(--bad); stroke: var(--paper-2); stroke-width: 1.500; }
+.dot.ghost { stroke: none; } .dot.ghost-trodden { fill: color-mix(in srgb, var(--t-trodden) 55%, transparent); } .dot.ghost-offpath { fill: color-mix(in srgb, var(--t-offpath) 55%, transparent); }
+.dot.ghost-hidden { fill: color-mix(in srgb, var(--t-hidden) 55%, transparent); } .dot.ghost-uncharted { fill: color-mix(in srgb, var(--t-uncharted) 60%, transparent); }
+.map .dots circle.hit-uncharted { filter: drop-shadow(0 0 8px var(--t-uncharted)); } .map .dots circle.hit-hidden { filter: drop-shadow(0 0 6px var(--t-hidden)); }
+.foodmap .cty { fill: color-mix(in srgb, var(--accent) calc(var(--lit, 0) * 38%), var(--land)); filter: drop-shadow(0 0 calc(var(--lit, 0) * 5px) var(--accent)); }
+.tray { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 8px 6px 2px; min-height: 8px; }
+.tray-pill { padding: 5px 12px; border-radius: 99px; font-size: 13px; font-weight: 800; color: #fff; animation: pop .4s; }
+.tray-pill.d-trodden { background: var(--t-trodden); } .tray-pill.d-offpath { background: var(--t-offpath); color: #2b2118; } .tray-pill.d-hidden { background: var(--t-hidden); } .tray-pill.d-uncharted { background: var(--t-uncharted); } .tray-pill.d-strike { background: var(--bad); }
+@media (max-width: 560px) { .modebar { gap: 8px; } .seg a, .seg button { padding: 7px 11px; font-size: 13px; } }

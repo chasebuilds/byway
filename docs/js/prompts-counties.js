@@ -145,20 +145,22 @@ add("above-median", (c) => {
 });
 
 export const GENERATORS = G;
+/** Prompt types that stay friendly in Gentle mode (no letter puzzles or graph theory). */
+export const EASY = new Set(["borders-state", "borders-any-state", "interior", "region", "pop-under", "pop-over", "pop-between", "starts-with", "northmost", "southmost", "eastmost", "westmost", "above-median", "short-name", "multi-word", "vowel-start", "borders-two-states"]);
 export const MIN_ANSWERS = 6;
 
-/** Build every candidate prompt for a pack: [{type, key, text, answers}]. */
-export function candidates(pack) {
+/** Build the candidate prompts for a pack. bounds = {min, maxShare}. */
+export function candidates(pack, bounds = { min: MIN_ANSWERS, maxShare: 0.5 }) {
   const E = pack.entities;
   const ctx = {
     E, S: pack.state.name, byId: new Map(E.map((e) => [e.id, e])),
-    one: pack.noun.one, many: pack.noun.many, Cap: pack.noun.one[0].toUpperCase() + pack.noun.one.slice(1),
+    one: pack.noun.one, many: pack.noun.many,
   };
   const out = [];
   for (const g of G) {
     for (const p of g.make(ctx)) {
       const n = p.answers.length;
-      if (n >= MIN_ANSWERS && n <= Math.floor(E.length * 0.5)) out.push({ type: g.id, key: p.key, text: p.text, answers: p.answers });
+      if (n >= bounds.min && n <= Math.floor(E.length * bounds.maxShare)) out.push({ type: g.id, key: p.key, text: p.text, answers: p.answers });
     }
   }
   return out;

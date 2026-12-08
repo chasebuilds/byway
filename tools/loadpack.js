@@ -1,2 +1,3 @@
 import { readFileSync } from "node:fs";
-export const loadPack = (abbr) => JSON.parse(readFileSync(new URL(`../docs/packs/${abbr}-counties.json`, import.meta.url), "utf8"));
+/** loadPack("ky") = Kentucky counties; loadPack("ky", "places") or ("ky", "food") for the others. */
+export const loadPack = (abbr, kind = "counties") => JSON.parse(readFileSync(new URL(`../docs/packs/${abbr}-${kind}.json`, import.meta.url), "utf8"));

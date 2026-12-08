@@ -5,7 +5,7 @@ export const MAX_ANSWERS = 5;
 export const MAX_STRIKES = 3;
 
 export function newGame(packId, prompt) {
-  return { packId, date: prompt.date, promptKey: prompt.type + ":" + prompt.key, answers: [], strikes: [], over: false, reason: null };
+  return { maxStrikes: prompt.difficulty === "easy" ? MAX_STRIKES + 1 : MAX_STRIKES, packId, date: prompt.date, promptKey: prompt.type + ":" + prompt.key, answers: [], strikes: [], over: false, reason: null };
 }
 
 export function totalScore(g) {
@@ -34,7 +34,7 @@ export function submit(game, input, ctx) {
     return { game: g, event: { type: "correct", entity: e, answer: a, fuzzy: r.status === "fuzzy" } };
   }
   g.strikes.push({ id: e.id });
-  if (g.strikes.length >= MAX_STRIKES) { g.over = true; g.reason = "strikes"; }
+  if (g.strikes.length >= (g.maxStrikes || MAX_STRIKES)) { g.over = true; g.reason = "strikes"; }
   return { game: g, event: { type: "strike", entity: e } };
 }
 
