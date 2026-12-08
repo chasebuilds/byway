@@ -2,7 +2,7 @@
 
 **Name the places nobody names.** A daily map game where the rarer your answer, the more it scores.
 
-**Play it: <https://chasebuilds.github.io/rare-answers/>**
+**Play it: <https://chasebuilds.github.io/byway/>**
 
 One prompt a day per state, like *"Name a county in Kentucky with fewer than 10,000 people"* or *"Name a county that touches Tennessee"*. Type an answer (it autocompletes), get up to five answers, lose a life for each wrong county, and watch the state's map light up. Common answers glow softly. Rare ones burst.
 

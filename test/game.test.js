@@ -77,7 +77,7 @@ test("share text has number, state, score and emoji line", () => {
   assert.ok(line.endsWith("\u{1F7E5}"));
   const t = shareText(g, { number: 8, stateAbbr: "KY" });
   assert.match(t, /^Byway #8 KY {2}\d+ pts/);
-  assert.ok(t.includes("chasebuilds.github.io/rare-answers"));
+  assert.ok(t.includes("chasebuilds.github.io/byway"));
   assert.ok(!t.includes("\u2014"));
 });
 

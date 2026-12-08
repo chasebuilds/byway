@@ -1,7 +1,7 @@
 import { TIERS, STRIKE_EMOJI } from "./rarity.js";
 import { totalScore, rating } from "./game.js";
 
-export const SITE = "https://chasebuilds.github.io/rare-answers/";
+export const SITE = "https://chasebuilds.github.io/byway/";
 const EMO = Object.fromEntries(TIERS.map((t) => [t.id, t.emoji]));
 
 /** One emoji line: answers in order, then strikes. */
