@@ -32,17 +32,21 @@ Rank keeps the tiers evenly filled. The log term separates a county that is bare
 
 | Tier | Rarity | Emoji |
 |---|---|---|
-| Well-trodden | 0 to 25% | 🟩 |
-| Off the path | 25 to 50% | 🟨 |
-| Hidden | 50 to 75% | 🟧 |
-| Uncharted | 75 to 100% | 🟪 |
+| Common | 0 to 25% | 🟩 |
+| Uncommon | 25 to 50% | 🟨 |
+| Rare | 50 to 75% | 🟧 |
+| Super rare | 75 to 100% | 🟪 |
 | Strike | wrong county | 🟥 |
 
 Rules: every prompt has at least 6 and at most half of the state as answers. A run ends after **5 answers or 3 strikes**. Text that matches no county never costs a strike. A one-letter typo is read as the county it is closest to, so it can cost a strike if that county is wrong. Reusing an answer is free and scores nothing.
 
 ## Modes
 
-Pick a state, then a mode and a difficulty:
+## Daily and Unlimited
+
+Two official runs a day, the same for everyone: one **Gentle**, one **Expert**. Each day's state and mode for each are picked by date. Play either, and replay it afterwards with Retry, but only your first score counts (streak and archive use it). **Unlimited** lets you pick mode, difficulty and state before the run starts, and those runs never touch your score or streak. The mode cannot be changed once a run begins.
+
+Modes:
 
 | Mode | What you name | Data |
 |---|---|---|
@@ -50,7 +54,7 @@ Pick a state, then a mode and a difficulty:
 | Cities and towns | an incorporated place, shown as a dot on the state map | Census places, population and location |
 | Food and drink | a food or drink linked to the state (foods from other states are wrong answers) | hand-curated list, see LIMITATIONS |
 
-**Gentle** (default) uses prompts with big answer pools and friendly wording, and gives four strikes. **Expert** uses narrow pools and three strikes. Results are kept separately for each. Autocomplete forgives typos, dropped letters and swapped letters as you type.
+**Gentle** uses prompts with big answer pools and friendly wording, and gives four strikes. **Expert** uses narrow pools and three strikes. Autocomplete forgives typos, dropped letters and swapped letters as you type.
 
 ## Prompts
 
@@ -71,16 +75,16 @@ Built by [`tools/build_state.py`](tools/build_state.py) (Python standard library
 
 Census data is public domain. Wikipedia text is CC BY-SA 4.0; only county seat names are taken. See [LIMITATIONS.md](LIMITATIONS.md) for caveats.
 
-Shipped states: Kentucky (120 counties), Tennessee (95), Ohio (88), West Virginia (55), Virginia (133, including independent cities).
+Shipped states: Kentucky (120 counties), Tennessee (95), Ohio (88), West Virginia (55), Virginia (133, including independent cities), California (58).
 
 ## Run it
 
 ```bash
 python -m http.server 8842 --directory docs     # then open http://localhost:8842
-node --test                                      # 89 tests, Node 20+
+node --test                                      # 96 tests, Node 20+
 python tools/build_ky.py                         # rebuild Kentucky
 python tools/build_state.py --state TN           # any state in the STATES table
-python tools/build_state.py --all                # the five shipped states and the index
+python tools/build_state.py --all                # the six shipped states and the index
 ```
 
 Add a state: put its USPS code and FIPS in `STATES` in `build_state.py`, run `--state XX`, and add it to the `SHIP` list. Add `?date=2026-12-08` to the URL to preview any day.

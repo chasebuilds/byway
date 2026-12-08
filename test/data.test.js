@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadPack } from "../tools/loadpack.js";
 
-const EXPECT = { ky: 120, tn: 95, oh: 88, wv: 55, va: 133 };
+const EXPECT = { ky: 120, tn: 95, oh: 88, wv: 55, va: 133, ca: 58 };
 for (const [a, n] of Object.entries(EXPECT)) {
   test(`${a} pack: ${n} entities, unique ids and names, symmetric neighbours`, () => {
     const p = loadPack(a);

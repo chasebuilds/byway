@@ -15,10 +15,10 @@
 // points = 10 + round(90 * rarity)   (10 to 100)
 
 export const TIERS = [
-  { id: "trodden", name: "Well-trodden", max: 0.25, emoji: "\u{1F7E9}" },
-  { id: "offpath", name: "Off the path", max: 0.5, emoji: "\u{1F7E8}" },
-  { id: "hidden", name: "Hidden", max: 0.75, emoji: "\u{1F7E7}" },
-  { id: "uncharted", name: "Uncharted", max: 1.0001, emoji: "\u{1F7EA}" },
+  { id: "trodden", name: "Common", max: 0.25, emoji: "\u{1F7E9}" },
+  { id: "offpath", name: "Uncommon", max: 0.5, emoji: "\u{1F7E8}" },
+  { id: "hidden", name: "Rare", max: 0.75, emoji: "\u{1F7E7}" },
+  { id: "uncharted", name: "Super rare", max: 1.0001, emoji: "\u{1F7EA}" },
 ];
 export const STRIKE_EMOJI = "\u{1F7E5}";
 

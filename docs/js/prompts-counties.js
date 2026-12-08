@@ -6,7 +6,7 @@ export const STATE_NAMES = {
   AL: "Alabama", AR: "Arkansas", DC: "Washington, D.C.", GA: "Georgia", IL: "Illinois", IN: "Indiana",
   KY: "Kentucky", MD: "Maryland", MO: "Missouri", NC: "North Carolina", OH: "Ohio", PA: "Pennsylvania",
   TN: "Tennessee", VA: "Virginia", WV: "West Virginia", MS: "Mississippi", LA: "Louisiana", NY: "New York",
-  NJ: "New Jersey", DE: "Delaware", MI: "Michigan", WI: "Wisconsin", IA: "Iowa", KS: "Kansas",
+  NJ: "New Jersey", OR: "Oregon", NV: "Nevada", AZ: "Arizona", DE: "Delaware", MI: "Michigan", WI: "Wisconsin", IA: "Iowa", KS: "Kansas",
 };
 
 const fmt = (n) => n.toLocaleString("en-US");

@@ -120,6 +120,30 @@
    "abbr": "VA",
    "kind": "food",
    "label": "Food and drink"
+  },
+  {
+   "id": "ca",
+   "file": "packs/ca-counties.json",
+   "state": "California",
+   "abbr": "CA",
+   "kind": "counties",
+   "label": "Counties"
+  },
+  {
+   "id": "ca-places",
+   "file": "packs/ca-places.json",
+   "state": "California",
+   "abbr": "CA",
+   "kind": "places",
+   "label": "Cities and towns"
+  },
+  {
+   "id": "ca-food",
+   "file": "packs/ca-food.json",
+   "state": "California",
+   "abbr": "CA",
+   "kind": "food",
+   "label": "Food and drink"
   }
  ]
 }

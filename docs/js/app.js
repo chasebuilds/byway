@@ -6,6 +6,7 @@ import { isValidSaved, newGame, submit, totalScore, rating, finish, MAX_ANSWERS,
 import { shareText, emojiLine } from "./share.js";
 import { createStore, computeStreak } from "./store.js";
 import { drawMap, drawPlacesMap, drawFoodMap } from "./map.js";
+import { dailyPackId, randomDateKey } from "./daily.js";
 
 const store = createStore(window.localStorage);
 const params = new URLSearchParams(location.search);
@@ -56,20 +57,16 @@ async function loadPack(id) {
 
 /* ---------- chrome ---------- */
 const mobileNav = h("nav", { class: "mobile-nav glass", "aria-label": "Main" },
-  h("a", { href: "#/play", "data-nav": "play" }, "Play"), h("a", { href: "#/archive", "data-nav": "archive" }, "Archive"), h("a", { href: "#/help", "data-nav": "help" }, "How it works"));
+  h("a", { href: "#/home", "data-nav": "play" }, "Daily"), h("a", { href: "#/pick", "data-nav": "pick" }, "Unlimited"), h("a", { href: "#/archive", "data-nav": "archive" }, "Archive"), h("a", { href: "#/help", "data-nav": "help" }, "How it works"));
 document.body.append(mobileNav);
 function setNav(which) {
-  for (const k of ["play", "archive", "help"]) {
+  for (const k of ["play", "pick", "archive", "help"]) {
     const a = document.getElementById("nav-" + k);
     if (k === which) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
   for (const a of mobileNav.querySelectorAll("a")) { if (a.dataset.nav === which) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
 }
 function refreshChrome(packId) {
-  const chip = document.getElementById("state-chip");
-  const meta = INDEX && INDEX.packs.find((p) => p.id === packId);
-  document.getElementById("state-chip-text").textContent = meta ? meta.state : "Pick a state";
-  chip.onclick = () => (location.hash = "#/pick");
   const st = computeStreak(store.liveDates(), clock());
   const sc = document.getElementById("streak-chip");
   sc.hidden = st.current < 1;
@@ -81,27 +78,32 @@ let ticker = null;
 function stopTicker() { if (ticker) { clearInterval(ticker); ticker = null; } }
 
 /* ---------- router ---------- */
+const LABEL = { counties: "Counties", places: "Cities and towns", food: "Food and drink" };
+const validPack = (id) => INDEX.packs.some((p) => p.id === id);
 async function route() {
   stopTicker();
-  const [, view = "", a, b] = location.hash.split("/");
+  const [, view = "", a, b, c] = location.hash.split("/");
   await loadIndex();
-  const saved = store.getPref("state");
   main.replaceChildren();
   window.scrollTo(0, 0);
+  refreshChrome();
   try {
-    if (view === "pick") { setNav(""); refreshChrome(saved); return await renderPick(); }
-    if (view === "help") { setNav("help"); refreshChrome(saved); return await renderHelp(INDEX.packs.some((p) => p.id === saved) ? saved : "ky"); }
-    if (view === "archive") { const id = INDEX.packs.some((p) => p.id === a) ? a : INDEX.packs.some((p) => p.id === saved) ? saved : "ky"; setNav("archive"); refreshChrome(id); return await renderArchive(id); }
-    if (view === "play" || view === "") {
-      const id = a || saved;
-      if (!id || !INDEX.packs.some((p) => p.id === id)) { location.hash = "#/pick"; return; }
+    if (view === "pick") { setNav("pick"); return await renderPick(); }
+    if (view === "help") { setNav("help"); return await renderHelp(); }
+    if (view === "archive") { setNav("archive"); return await renderArchive(); }
+    if (view === "daily" && (a === "easy" || a === "hard")) {
       let date = b || clock();
       if (!isDateKey(date) || date < EPOCH || date > clock()) date = clock();
-      store.setPref("state", id);
-      setNav("play"); refreshChrome(id);
-      return await renderPlay(id, date);
+      setNav("play");
+      return await renderPlay(dailyPackId(INDEX.packs, date, a), date, { diff: a, official: true });
     }
-    location.hash = "#/pick";
+    if (view === "free" && validPack(a) && (b === "easy" || b === "hard")) {
+      setNav("pick");
+      const date = isDateKey(c || "") && c >= EPOCH && c <= clock() ? c : randomDateKey();
+      return await renderPlay(a, date, { diff: b, official: false, retry: isDateKey(c || "") });
+    }
+    setNav("play");
+    return await renderHome();
   } catch (err) {
     main.replaceChildren(h("div", { class: "panel glass" }, h("h2", {}, "Something went wrong"), h("p", { class: "muted" }, String(err.message || err))));
   }
@@ -117,49 +119,77 @@ function miniMap(pack) {
   return svg;
 }
 async function renderPick() {
-  const today = clock();
   const route = `<svg class="route" viewBox="0 0 420 70" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" aria-hidden="true"><path d="M8 52C60 52 70 14 130 14s60 40 120 40 70-34 130-34"/></svg>`;
   const hero = h("section", { class: "hero" },
-    h("div", { class: "eyebrow" }, "A daily map game"),
-    h("h1", {}, "Name the places ", h("em", {}, "nobody"), " names."),
-    h("p", {}, "One prompt a day. Five answers, three strikes. The rarer the answer, the more it scores, and the map lights up as you go."));
+    h("div", { class: "eyebrow" }, "Unlimited play"),
+    h("h1", {}, "Your game, ", h("em", {}, "your"), " rules."),
+    h("p", {}, "Pick a mode, a difficulty and a state. Play as many runs as you like. These do not count toward your daily score or streak."));
   hero.insertAdjacentHTML("beforeend", route);
   const grid = h("div", { class: "grid", role: "list" });
-  main.append(hero, h("h2", { class: "eyebrow", style: "text-align:center" }, "Pick your state"), grid);
-  const mode = store.getPref("mode", "places");
-  const diff = store.getPref("diff", "easy");
+  const pm = store.getPref("mode", "places"), pd = store.getPref("diff", "easy");
+  const choose = (k, v) => () => { store.setPref(k, v); route(); };
+  const setup = h("div", { class: "setup" },
+    h("div", { class: "seg", role: "group", "aria-label": "Game mode" }, [["counties", "Counties"], ["places", "Cities and towns"], ["food", "Food and drink"]].map(([k, l]) => h("button", { type: "button", class: k === pm ? "on" : "", "aria-pressed": String(k === pm), onclick: choose("mode", k) }, l))),
+    h("div", { class: "seg", role: "group", "aria-label": "Difficulty" }, Object.entries(DIFFICULTIES).map(([k, v]) => h("button", { type: "button", class: k === pd ? "on" : "", "aria-pressed": String(k === pd), title: v.note, onclick: choose("diff", k) }, v.label))));
+  main.append(hero, setup, h("h2", { class: "eyebrow", style: "text-align:center;margin-top:18px" }, "Then pick your state"), grid);
   const abbrs = [...new Set(INDEX.packs.map((p) => p.abbr))];
   for (const ab of abbrs) {
     const packs = INDEX.packs.filter((p) => p.abbr === ab);
-    const target = packs.find((p) => p.kind === mode) || packs[0];
-    const done = packs.some((p) => store.getResult(p.id + (diff === "hard" ? "~h" : ""), today));
+    const target = packs.find((p) => p.kind === pm) || packs[0];
     const mini = h("div", { class: "mini" });
-    const card = h("a", { class: "state-card", href: `#/play/${target.id}/${today}`, role: "listitem", "aria-label": `${target.state}${done ? ", done today" : ""}` },
+    const card = h("a", { class: "state-card", href: `#/free/${target.id}/${pd}`, role: "listitem", "aria-label": `${target.state}, ${LABEL[target.kind]}, ${DIFFICULTIES[pd].label}` },
       mini, h("h3", {}, target.state),
-      h("div", { class: "meta" }, h("span", {}, packs.map((p) => p.label.split(" ")[0]).join(" · ")), h("span", { class: "badge " + (done ? "done" : "go") }, done ? "Done today" : "Play today")));
+      h("div", { class: "meta" }, h("span", {}, LABEL[target.kind]), h("span", { class: "badge go" }, "Play")));
     grid.append(card);
     loadPack(packs[0].id).then(({ pack }) => mini.append(miniMap(pack)));
   }
   main.append(h("p", { class: "foot" }, "Plain JS, no accounts, no tracking. Your streak lives in this browser."));
 }
 
-/* ---------- mode and difficulty bar ---------- */
-function modeBar(pack, packId, date, diff, page = "play") {
-  const modes = INDEX.packs.filter((p) => p.abbr === pack.state.abbr);
-  const link = (id) => `#/${page}/${id}` + (page === "play" ? `/${date}` : "");
-  const bar = h("div", { class: "modebar", role: "group", "aria-label": "Game mode" },
-    h("div", { class: "seg", role: "tablist" }, modes.map((m) => h("a", { href: link(m.id), role: "tab", "aria-selected": String(m.id === packId), class: m.id === packId ? "on" : "" }, m.label))),
-    h("div", { class: "seg", role: "group", "aria-label": "Difficulty" }, Object.entries(DIFFICULTIES).map(([k, v]) => h("button", { type: "button", class: k === diff ? "on" : "", "aria-pressed": String(k === diff), title: v.note, onclick: () => { store.setPref("diff", k); route(); } }, v.label))));
-  return bar;
+/* ---------- home: the two daily runs ---------- */
+async function renderHome() {
+  const today = clock();
+  main.append(h("section", { class: "hero slim" },
+    h("div", { class: "eyebrow" }, "A daily map game"),
+    h("h1", {}, "Name the places ", h("em", {}, "nobody"), " names."),
+    h("p", {}, "Two runs a day, one Gentle and one Expert. The rarer your answer, the more it scores. Your first score of the day is the one that counts.")));
+  const grid = h("div", { class: "dailies" });
+  main.append(grid);
+  for (const diff of ["easy", "hard"]) {
+    const id = dailyPackId(INDEX.packs, today, diff);
+    const meta = INDEX.packs.find((p) => p.id === id);
+    const res = store.getResult(id + (diff === "hard" ? "~h" : ""), today);
+    const mini = h("div", { class: "mini big" });
+    const strikes = diff === "easy" ? MAX_STRIKES + 1 : MAX_STRIKES;
+    grid.append(h("a", { class: "daily-card " + diff, href: `#/daily/${diff}` },
+      mini,
+      h("div", { class: "dc-body" },
+        h("div", { class: "eyebrow" }, `Daily ${DIFFICULTIES[diff].label}`),
+        h("h2", {}, `${meta.state}: ${LABEL[meta.kind]}`),
+        h("p", { class: "muted small" }, `${DIFFICULTIES[diff].note}. ${MAX_ANSWERS} answers, ${strikes} strikes.`),
+        res ? h("div", { class: "dc-done" }, h("b", { class: "num" }, `${res.score} pts`), h("span", { class: "emoji sm" }, emojiLine(res.game)), h("span", { class: "small muted" }, "Counted. Tap to review or retry."))
+            : h("span", { class: "btn primary" }, "Play today's " + DIFFICULTIES[diff].label.toLowerCase()))));
+    loadPack(id).then(({ pack, base }) => mini.append(miniMap(base || pack)));
+  }
+  main.append(h("a", { class: "daily-card free", href: "#/pick" },
+    h("div", { class: "dc-body" }, h("div", { class: "eyebrow" }, "Want more?"), h("h2", {}, "Unlimited play"),
+      h("p", { class: "muted small" }, "Pick any mode, state and difficulty and play as many runs as you like. They do not count toward your daily score or streak."))));
+  main.append(h("p", { class: "foot" }, "Plain JS, no accounts, no tracking. Your streak lives in this browser."));
+}
+
+function lockedBar(pack, diff, opts) {
+  const tag = opts.official ? "Daily" : opts.retry ? "Retry: does not count" : "Unlimited";
+  return h("div", { class: "modebar" }, h("div", { class: "prompt-meta" },
+    h("span", { class: "pill on" }, tag), h("span", { class: "pill" }, pack.state.name), h("span", { class: "pill" }, LABEL[pack.kind]), h("span", { class: "pill" }, DIFFICULTIES[diff].label)),
+    opts.official ? h("a", { class: "linkbtn", href: "#/home" }, "Back to dailies") : h("a", { class: "linkbtn", href: "#/pick" }, "Change game"));
 }
 
 /* ---------- play ---------- */
-async function renderPlay(packId, date) {
+async function renderPlay(packId, date, opts) {
   const entry = await loadPack(packId);
   const { pack, index, table, byId, base } = entry;
-  const diff = store.getPref("diff", "easy");
+  const { diff, official } = opts;
   const sid = packId + (diff === "hard" ? "~h" : ""); // Gentle and Expert keep separate results
-  store.setPref("mode", pack.kind);
   const prompt = pickPrompt(pack, date, entry.candsFor(diff), diff);
   const answerSet = new Set(prompt.answers);
   const ctx = { index, table, answerSet };
@@ -167,9 +197,10 @@ async function renderPlay(packId, date) {
   // Saved games from a different prompt or a rebuilt pack are discarded, never trusted.
   const key = prompt.type + ":" + prompt.key;
   const valid = (g) => isValidSaved(g, key, (id) => byId.has(id));
-  const savedRes = store.getResult(sid, date);
-  const done = valid(savedRes && savedRes.game) ? savedRes : null;
-  const prog = store.getProgress(sid, date);
+  const savedRes = store.getResult(sid, date); // an official score, if one exists for this prompt
+  const official_ = valid(savedRes && savedRes.game) ? savedRes : null;
+  const done = official ? official_ : null;
+  const prog = official ? store.getProgress(sid, date) : null;
   let game = done ? done.game : valid(prog) ? prog : newGame(sid, prompt);
   const noun = pack.noun;
 
@@ -188,7 +219,7 @@ async function renderPlay(packId, date) {
   const mapCard = h("section", { class: "panel glass map-card", "aria-label": "Map" });
   const sr = h("div", { class: "sr", role: "status", "aria-live": "polite" });
   const play = h("div", { class: "play" }, left, mapCard, sr);
-  main.append(modeBar(pack, packId, date, diff), play);
+  main.append(lockedBar(pack, diff, opts), play);
 
   // ----- map
   const tip = h("div", { class: "tip", hidden: true });
@@ -244,7 +275,7 @@ async function renderPlay(packId, date) {
   });
   form.addEventListener("submit", (ev) => { ev.preventDefault(); const pickd = sel >= 0 && shown[sel] ? shown[sel].name : input.value; doSubmit(pickd); });
 
-  const persist = () => store.saveProgress(sid, date, game);
+  const persist = () => { if (official) store.saveProgress(sid, date, game); };
   function say(cls, ...kids) { hint.className = "hint " + cls; hint.replaceChildren(...kids); }
   function doSubmit(text) {
     if (!text.trim() || game.over) return;
@@ -271,10 +302,11 @@ async function renderPlay(packId, date) {
   // ----- results
   function showResult() {
     const score = totalScore(game);
-    const first = !done;
-    if (first) store.saveResult(sid, date, { score, game, live: isToday, number: prompt.number, at: Date.now() });
-    store.clearProgress(sid, date);
-    refreshChrome(packId);
+    if (official) {
+      if (!done) store.saveResult(sid, date, { score, game, live: isToday, number: prompt.number, at: Date.now() });
+      store.clearProgress(sid, date);
+    }
+    refreshChrome();
     for (const a of prompt.answers) if (!revealed.has(a) ) map.ghost(a, table.get(a).tier.id);
     const st = computeStreak(store.liveDates(), clock());
     const missed = prompt.answers.filter((id) => !game.answers.some((a) => a.id === id)).sort((a, b) => table.get(b).rarity - table.get(a).rarity);
@@ -283,10 +315,11 @@ async function renderPlay(packId, date) {
     const shareBtn = h("button", { class: "btn primary", type: "button", onclick: doShare }, svgShare(), "Share result");
     const next = h("span", { class: "num" });
     const res = h("div", { class: "result" },
-      h("div", { class: "eyebrow" }, `${pack.state.name} #${prompt.number} · ${reason}`),
+      h("div", { class: "eyebrow" }, `${official ? "Official daily" : opts.retry ? "Retry" : "Unlimited"} ${DIFFICULTIES[diff].label} · ${pack.state.name} · ${reason}`),
+      !official && official_ ? h("p", { class: "small" }, h("b", {}, `Your official score stays ${official_.score}.`), " This run does not count.") : null,
       scoreEl, h("div", { class: "rating" }, rating(score, game.answers.length)),
       h("div", { class: "emoji", "aria-label": "Your result as colored squares" }, emojiLine(game) || "No answers"),
-      h("div", { class: "row" }, shareBtn, h("a", { class: "btn", href: `#/archive/${packId}` }, "Archive")),
+      h("div", { class: "row" }, official ? shareBtn : null, h("a", { class: "btn", href: "#/archive" }, "Archive")),
       h("div", { class: "stats" }, h("div", {}, h("b", {}, String(st.current)), h("span", { class: "small muted" }, "day streak")), h("div", {}, h("b", {}, String(st.best)), h("span", { class: "small muted" }, "best")),
         h("div", {}, h("b", {}, String(game.answers.length)), h("span", { class: "small muted" }, "answers"))),
       h("div", { class: "sec" }, h("h3", {}, "Your run"),
@@ -298,8 +331,11 @@ async function renderPlay(packId, date) {
         h("details", {}, h("summary", {}, `All ${prompt.answers.length} valid answers`),
           h("div", { class: "ans-grid" }, prompt.answers.slice().sort((a, b) => table.get(b).rarity - table.get(a).rarity).map((id) => h("span", {}, h("i", { class: "dot d-" + table.get(id).tier.id, style: "width:9px;height:9px;border-radius:50%;display:inline-block" }), byId.get(id).name))))) : null,
       h("p", { class: "fine" }, "Points come from an estimate based on population. There is no live player data behind them."),
-      isToday ? h("p", { class: "small muted" }, "Next puzzle in ", next) : h("a", { class: "btn", href: `#/play/${packId}/${clock()}` }, "Play today's puzzle"),
-      h("div", { class: "row" }, isToday ? h("a", { class: "btn", href: `#/play/${packId}/${addDays(date, -1)}` }, "Play yesterday") : null, h("a", { class: "btn", href: "#/pick" }, "Another state")));
+      isToday && official ? h("p", { class: "small muted" }, "Next daily in ", next) : null,
+      h("div", { class: "row" },
+        official ? h("a", { class: "btn", href: `#/free/${packId}/${diff}/${date}` }, "Retry (does not count)") : h("button", { class: "btn primary", type: "button", onclick: () => (opts.retry ? (location.hash = `#/free/${packId}/${diff}`) : route()) }, opts.retry ? "Play a new prompt" : "Play again"),
+        official ? h("a", { class: "btn", href: `#/daily/${diff === "easy" ? "hard" : "easy"}${isToday ? "" : "/" + date}` }, `The ${diff === "easy" ? "Expert" : "Gentle"} daily`) : h("a", { class: "btn", href: "#/home" }, "Today's dailies"),
+        h("a", { class: "btn", href: "#/pick" }, "Unlimited")));
     left.replaceChildren(meta, promptEl, res);
     document.body.classList.remove("typing");
     sr.textContent = `Run over. ${reason} You scored ${score} points: ${game.answers.length} correct, ${game.strikes.length} of ${game.maxStrikes || MAX_STRIKES} strikes. Rating: ${rating(score, game.answers.length)}.`;
@@ -307,11 +343,11 @@ async function renderPlay(packId, date) {
     const t0 = performance.now();
     const step = (t) => { const k = Math.min(1, (t - t0) / 900); scoreEl.textContent = String(Math.round(score * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
-    if (isToday) { const tick = () => { const n = new Date(); const e = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1); const s = Math.max(0, Math.floor((e - n) / 1000)); next.textContent = [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((x) => String(x).padStart(2, "0")).join(":"); }; tick(); ticker = setInterval(tick, 1000); }
+    if (isToday && official) { const tick = () => { const n = new Date(); const e = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1); const s = Math.max(0, Math.floor((e - n) / 1000)); next.textContent = [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((x) => String(x).padStart(2, "0")).join(":"); }; tick(); ticker = setInterval(tick, 1000); }
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
   async function doShare() {
-    const text = shareText(game, { number: prompt.number, stateAbbr: pack.state.abbr, label: ({ counties: "Counties", places: "Towns", food: "Food" })[pack.kind] + (diff === "hard" ? " Expert" : "") });
+    const text = shareText(game, { number: prompt.number, stateAbbr: pack.state.abbr, label: "Daily " + DIFFICULTIES[diff].label + " " + ({ counties: "Counties", places: "Towns", food: "Food" })[pack.kind] });
     try {
       if (navigator.share && matchMedia("(pointer: coarse)").matches) { await navigator.share({ text }); return; }
       await navigator.clipboard.writeText(text); toast("Copied. Paste it anywhere.");
@@ -332,43 +368,42 @@ function svgShare() {
 }
 
 /* ---------- archive ---------- */
-async function renderArchive(packId) {
-  const { pack } = await loadPack(packId);
-  const diff = store.getPref("diff", "easy");
-  const sid = packId + (diff === "hard" ? "~h" : "");
+async function renderArchive() {
   const today = clock();
   const st = computeStreak(store.liveDates(), today);
   let played = 0;
-  const cal = h("div", { class: "cal" });
+  const cal = h("div", { class: "cal wide" });
   for (let i = 0; i < 30; i++) {
     const d = addDays(today, -i);
     if (d < EPOCH) break;
-    const r = store.getResult(sid, d);
-    const prog = !r && store.getProgress(sid, d);
-    if (r) played++;
-    cal.append(h("a", { class: "day" + (i === 0 ? " today" : ""), href: `#/play/${packId}/${d}` },
-      h("div", { class: "dn" }, h("span", {}, i === 0 ? "Today" : formatDate(d)), h("span", { class: "muted num" }, "#" + puzzleNumber(d))),
-      h("div", { class: "em" }, r ? emojiLine(r.game) || "no answers" : prog ? "in progress" : ""),
-      h("div", { class: "small muted" }, r ? `${r.score} pts` : prog ? "Resume" : "Play")));
+    const rows = ["easy", "hard"].map((diff) => {
+      const id = dailyPackId(INDEX.packs, d, diff), meta = INDEX.packs.find((p) => p.id === id);
+      const sid = id + (diff === "hard" ? "~h" : "");
+      const r = store.getResult(sid, d), prog = !r && store.getProgress(sid, d);
+      if (r) played++;
+      return h("a", { class: "arow", href: `#/daily/${diff}/${d}` },
+        h("b", {}, DIFFICULTIES[diff].label), h("span", { class: "muted small" }, `${meta.abbr} ${LABEL[meta.kind]}`),
+        h("span", { class: "em" }, r ? emojiLine(r.game) || "no answers" : prog ? "in progress" : ""), h("span", { class: "num" }, r ? `${r.score}` : "Play"));
+    });
+    cal.append(h("div", { class: "day" + (i === 0 ? " today" : "") },
+      h("div", { class: "dn" }, h("span", {}, i === 0 ? "Today" : formatDate(d)), h("span", { class: "muted num" }, "#" + puzzleNumber(d))), rows));
   }
   main.append(
-    modeBar(pack, packId, today, diff, "archive"),
-    h("div", { class: "page-h" }, h("div", { class: "eyebrow" }, pack.state.name), h("h1", {}, "Archive"),
-      h("p", { class: "muted" }, "Every past day is playable. Only a puzzle played on its own day counts toward your streak.")),
+    h("div", { class: "page-h" }, h("h1", {}, "Archive"), h("p", { class: "muted" }, "Every past daily is playable. Your first score on each counts. Only dailies played on their own day count toward your streak.")),
     h("div", { class: "panel glass", style: "margin-bottom:14px" }, h("div", { class: "stats" },
-      h("div", {}, h("b", {}, String(st.current)), h("span", { class: "small muted" }, "day streak")), h("div", {}, h("b", {}, String(st.best)), h("span", { class: "small muted" }, "best streak")), h("div", {}, h("b", {}, String(played)), h("span", { class: "small muted" }, "played (30 days)")))),
+      h("div", {}, h("b", {}, String(st.current)), h("span", { class: "small muted" }, "day streak")), h("div", {}, h("b", {}, String(st.best)), h("span", { class: "small muted" }, "best streak")), h("div", {}, h("b", {}, String(played)), h("span", { class: "small muted" }, "dailies played (30 days)")))),
     cal);
 }
 
 /* ---------- help ---------- */
-async function renderHelp(packId) {
-  const { pack } = await loadPack(packId);
+async function renderHelp() {
+  const { pack } = await loadPack("ky");
   main.append(h("div", { class: "page-h" }, h("div", { class: "eyebrow" }, "How it works"), h("h1", {}, "Rare answers win")),
     h("article", { class: "panel glass prose" },
       h("h2", {}, "The game"),
       h("p", {}, `Every day each state gets one prompt per mode, like "Name a city or town in the Northern part of Kentucky" or "Name a Kentucky food or drink that is a dessert". Type an answer and pick it from the list. You get up to ${MAX_ANSWERS} answers. A wrong answer is a strike: three in Expert, four in Gentle. Text that matches nothing never costs a strike.`),
       h("h2", {}, "Modes"),
-      h("p", {}, "Counties, Cities and towns, and Food and drink. Gentle prompts have big answer pools and friendlier wording, with four strikes. Expert prompts are narrower, with three strikes. Gentle and Expert keep separate results."),
+      h("p", {}, "Each day has two official runs: a Gentle daily and an Expert daily, the same for every player. Each uses a different state and mode (Counties, Cities and towns, or Food and drink), picked by the date. Gentle has big answer pools, friendlier prompts and four strikes. Expert has narrow pools and three strikes. You can retry a daily, but only your first score counts. For more, Unlimited play lets you pick any mode, state and difficulty. Those runs never count toward a score or streak."),
       h("h2", {}, "Scoring"),
       h("p", {}, "Each correct answer is worth 10 to 100 points. The less familiar the place, the more it scores. Familiarity is estimated from the Census population estimates base (April 2020):"),
       h("div", { class: "tier-table" }, TIERS.map((t, i) => h("div", {}, h("i", { class: "dot d-" + t.id, style: "width:14px;height:14px;border-radius:50%;display:inline-block" }), h("span", { style: "flex:1" }, t.name), h("span", { class: "muted small" }, `${Math.round(i * 25)} to ${Math.round((i + 1) * 25)} percent rarity`)))),

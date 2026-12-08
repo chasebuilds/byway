@@ -7,7 +7,7 @@ import { newGame, submit, MAX_STRIKES } from "../docs/js/game.js";
 import { rarityTable } from "../docs/js/rarity.js";
 import { addDays } from "../docs/js/seed.js";
 
-const STATES = ["ky", "tn", "oh", "wv", "va"];
+const STATES = ["ky", "tn", "oh", "wv", "va", "ca"];
 
 test("generator count is reported", () => { assert.ok(GENERATOR_COUNT >= 70); });
 for (const a of STATES) {

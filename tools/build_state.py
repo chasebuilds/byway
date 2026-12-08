@@ -44,13 +44,13 @@ URL_POP = ("https://www2.census.gov/programs-surveys/popest/datasets/"
 
 STATES = {
     "KY": ("21", "Kentucky"), "TN": ("47", "Tennessee"), "OH": ("39", "Ohio"),
-    "WV": ("54", "West Virginia"), "VA": ("51", "Virginia"),
+    "WV": ("54", "West Virginia"), "VA": ("51", "Virginia"), "CA": ("06", "California"),
     "NC": ("37", "North Carolina"), "IN": ("18", "Indiana"), "IL": ("17", "Illinois"),
     "MO": ("29", "Missouri"), "GA": ("13", "Georgia"), "AL": ("01", "Alabama"),
-    "MD": ("24", "Maryland"), "DC": ("11", "District of Columbia"), "PA": ("42", "Pennsylvania"),
+    "MD": ("24", "Maryland"), "OR": ("41", "Oregon"), "NV": ("32", "Nevada"), "AZ": ("04", "Arizona"), "DC": ("11", "District of Columbia"), "PA": ("42", "Pennsylvania"),
 }
 ABBR_BY_FIPS = {v[0]: k for k, v in STATES.items()}
-SHIP = ["KY", "TN", "OH", "WV", "VA"]
+SHIP = ["KY", "TN", "OH", "WV", "VA", "CA"]
 SQM_PER_SQMI = 2589988.11
 
 

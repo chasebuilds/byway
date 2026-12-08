@@ -15,7 +15,7 @@ test("at least 30 distinct prompt types produce valid KY prompts", () => {
   assert.ok(byType(cache).size >= 30, "got " + byType(cache).size);
 });
 test("every shipped state has 30+ types", () => {
-  for (const a of ["ky", "tn", "oh", "wv", "va"]) assert.ok(byType(allCandidates(loadPack(a))).size >= 30, a);
+  for (const a of ["ky", "tn", "oh", "wv", "va", "ca"]) assert.ok(byType(allCandidates(loadPack(a))).size >= 30, a);
 });
 test("every answer id exists in the pack and answer lists have no duplicates", () => {
   const ids = new Set(ky.entities.map((e) => e.id));
@@ -69,7 +69,7 @@ test("60 days of KY prompts are all valid and mostly distinct text", () => {
 });
 
 test("no prompt text says 'city County' in any shipped state", () => {
-  for (const a of ["ky", "tn", "oh", "wv", "va"]) for (const c of allCandidates(loadPack(a))) assert.ok(!/ city County/.test(c.text), c.text);
+  for (const a of ["ky", "tn", "oh", "wv", "va", "ca"]) for (const c of allCandidates(loadPack(a))) assert.ok(!/ city County/.test(c.text), c.text);
 });
 test("Virginia uses the noun 'county or city', other states 'county'", () => {
   assert.equal(loadPack("va").noun.one, "county or city");
