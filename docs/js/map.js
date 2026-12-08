@@ -16,19 +16,19 @@ export function drawMap(pack, { interactive = false, onTip = null } = {}) {
   svg.append(land, fx);
   const api = {
     svg, paths,
-    mark(id, tier) { const p = paths.get(id); p.classList.remove("hit-trodden", "hit-offpath", "hit-hidden", "hit-uncharted", "miss"); p.classList.add("hit", "hit-" + tier); p.parentNode.appendChild(p); },
+    mark(id, tier) { const p = paths.get(id); p.classList.remove("hit-highway", "hit-backroad", "hit-byway", "hit-dirt", "miss"); p.classList.add("hit", "hit-" + tier); p.parentNode.appendChild(p); },
     strike(id) { const p = paths.get(id); p.classList.add("strike"); },
     ghost(id, tier) { paths.get(id).classList.add("ghost", "ghost-" + tier); },
     label(id, text) { const p = paths.get(id); p.setAttribute("aria-label", text); },
     centroid(id) { const e = pack.entities.find((x) => x.id === id); return [e.cx, e.cy]; },
     burst(id, tier) {
       const [x, y] = api.centroid(id);
-      const big = tier === "uncharted" ? 2 : tier === "hidden" ? 1.4 : tier === "offpath" ? 0.9 : 0.6;
+      const big = tier === "offmap" ? 3 : tier === "dirt" ? 2 : tier === "byway" ? 1.4 : tier === "backroad" ? 0.9 : 0.6;
       const g = el("g", { class: "burst b-" + tier, transform: `translate(${x} ${y})` });
       const ring = el("circle", { r: 8, class: "ring" }); ring.style.setProperty("--s", String(3 + big * 4));
       g.appendChild(ring);
       if (big > 0.8) { const r2 = el("circle", { r: 8, class: "ring r2" }); r2.style.setProperty("--s", String(2 + big * 3)); g.appendChild(r2); }
-      const n = big > 1.5 ? 16 : big > 1 ? 12 : big > 0.8 ? 8 : 0;
+      const n = big > 2.5 ? 26 : big > 1.5 ? 16 : big > 1 ? 12 : big > 0.8 ? 8 : 0;
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + (i % 2) * 0.2;
         const d = 34 + big * 22 + (i % 3) * 8;
@@ -55,7 +55,7 @@ export function drawPlacesMap(base, pack, opts = {}) {
   const dots = el("g", { class: "dots" });
   api.svg.insertBefore(dots, api.svg.querySelector(".fx"));
   const dot = new Map();
-  const R = { trodden: 11, offpath: 12, hidden: 14, uncharted: 17 };
+  const R = { highway: 11, backroad: 12, byway: 14, dirt: 17, offmap: 21 };
   const at = (id) => byId.get(id);
   const ensure = (id) => {
     if (!dot.has(id)) { const e = at(id); const c = el("circle", { cx: e.cx, cy: e.cy, r: 4, class: "dot", "data-id": id }); dots.appendChild(c); dot.set(id, c); }

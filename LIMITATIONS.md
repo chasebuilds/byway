@@ -3,6 +3,7 @@
 Byway is a portfolio-sized game. These are the honest edges.
 
 - **Rarity is an estimate, not player data.** There is no backend, so nothing knows what other people answered. Scores come from population (see README). A county can be obscure for reasons population does not capture, and a small county that is famous (a distillery, a disaster, a basketball team) is still scored as rare.
+- **Run odds are a model, not player data.** "1 in 4.2 billion" multiplies each answer's population share of its pack, so it assumes answers are independent and that familiarity equals population. Nobody has measured how many players name what. The milestone names are labels on that estimate. Percentile lines ("rarer than 99% of Kentucky counties") describe the list of places, never people. Places with identical population share a percentile, but tier bands split ties by name order.
 - **Population is the April 2020 estimates base**, which is the 2020 Census count carried into the Vintage 2023 series. The Census API now needs a key, so the builder reads the public estimates CSV instead of the decennial tables. Counts can differ slightly from the raw P.L. 94-171 numbers.
 - **County seats come from Wikipedia** tables (the only part of the data not from the Census). Virginia independent cities are treated as their own seat.
 - **Regions are computed, not traditional.** "Eastern", "Southern Western" and so on come from county centroids (outer thirds of the state), not from names like "Bluegrass" or "Pennyrile".

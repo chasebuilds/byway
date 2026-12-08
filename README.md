@@ -28,15 +28,22 @@ rarity     = 0.5 * rankRarity + 0.5 * logRarity
 points     = 10 + round(90 * rarity)            (10 to 100)
 ```
 
-Rank keeps the tiers evenly filled. The log term separates a county that is barely smaller than its neighbour from one that is far smaller. Rarity is measured over the whole state, not only the prompt's answers. Code and rationale: [`docs/js/rarity.js`](docs/js/rarity.js).
+Rank keeps the points spread evenly. The log term separates a place that is barely smaller than its neighbour from one that is far smaller. Rarity is measured over the whole pack, not only the prompt's answers. Code and rationale: [`docs/js/rarity.js`](docs/js/rarity.js).
 
-| Tier | Rarity | Emoji |
-|---|---|---|
-| Common | 0 to 25% | 🟩 |
-| Uncommon | 25 to 50% | 🟨 |
-| Rare | 50 to 75% | 🟧 |
-| Super rare | 75 to 100% | 🟪 |
-| Strike | wrong county | 🟥 |
+**Tiers** are road types, thinning toward the rarest. They are percentile bands of the pack ranked by population, and they do not change the points:
+
+| Tier | Band of the pack | Colour | Emoji |
+|---|---|---|---|
+| Highway | biggest 50% | grey | ⬜ |
+| Back road | next 30% | green | 🟩 |
+| Byway | next 15% | blue | 🟦 |
+| Dirt road | next 4% | purple | 🟪 |
+| Off the map | smallest 1% (at least one place per pack) | gold | 🟨 |
+| Strike | wrong answer | red | 🟥 |
+
+Each answer also shows an honest percentile, like "rarer than 99% of Kentucky counties". That means 99% of the counties are bigger. It says nothing about other players.
+
+**Run odds.** Each place's chance is its share of the pack's total population. Your run's odds are those chances multiplied together, shown as "Your run: 1 in 4.2 billion (estimated)", also on the share card. It is a model of how familiar places are, not a count of what players typed. Milestones: 1 in a million is **Back Country**, a billion is **Ghost Town**, a trillion is **Off the Grid**, and the results screen shows the next one as a goal. Code: [`docs/js/odds.js`](docs/js/odds.js).
 
 Rules: every prompt has at least 6 and at most half of the state as answers. A run ends after **5 answers or 3 strikes**. Text that matches no county never costs a strike. A one-letter typo is read as the county it is closest to, so it can cost a strike if that county is wrong. Reusing an answer is free and scores nothing.
 
@@ -81,7 +88,7 @@ Shipped states: Kentucky (120 counties), Tennessee (95), Ohio (88), West Virgini
 
 ```bash
 python -m http.server 8842 --directory docs     # then open http://localhost:8842
-node --test                                      # 100 tests, Node 20+
+node --test                                      # 109 tests, Node 20+
 python tools/build_ky.py                         # rebuild Kentucky
 python tools/build_state.py --state TN           # any state in the STATES table
 python tools/build_state.py --all                # the six shipped states and the index

@@ -1,9 +1,10 @@
 import { dateKey, isDateKey, puzzleNumber, addDays, formatDate, EPOCH } from "./seed.js";
 import { buildIndex, suggest } from "./match.js";
-import { rarityTable, TIERS } from "./rarity.js";
+import { canonTier, rarityTable, TIERS } from "./rarity.js";
 import { allCandidates, pickPrompt, DIFFICULTIES } from "./prompts.js";
 import { isValidSaved, newGame, submit, totalScore, rating, finish, MAX_ANSWERS, MAX_STRIKES } from "./game.js";
 import { shareText, emojiLine } from "./share.js";
+import { runOdds, formatOdds, milestone } from "./odds.js";
 import { createStore, computeStreak } from "./store.js";
 import { drawMap, drawPlacesMap, drawFoodMap } from "./map.js";
 import { weekKey, weeklyPackId, stateDailyPackId, runSid, randomDateKey } from "./daily.js";
@@ -12,6 +13,9 @@ const store = createStore(window.localStorage);
 const params = new URLSearchParams(location.search);
 const clock = () => (isDateKey(params.get("date") || "") ? params.get("date") : dateKey());
 const TIER = Object.fromEntries(TIERS.map((t) => [t.id, t]));
+const tierOf = (id) => TIER[canonTier(id)];
+/** Honest percentile line: where this answer sits among the places in the pack. */
+const pctLine = (pct, pack) => (pct >= 1 ? `rarer than ${pct}% of ${pack.state.name} ${pack.noun.many}` : `among the most familiar ${pack.state.name} ${pack.noun.many}`);
 const main = document.getElementById("main");
 const toastEl = document.getElementById("toast");
 
@@ -261,7 +265,7 @@ async function renderPlay(packId, date, opts) {
   cleanup.observe(main, { childList: true });
 
   const paint = (g) => {
-    g.answers.forEach((a, i) => { slots.children[i].className = "slot t-" + a.tier; revealed.add(a.id); map.mark(a.id, a.tier); map.label(a.id, byId.get(a.id).name); });
+    g.answers.forEach((a, i) => { slots.children[i].className = "slot t-" + canonTier(a.tier); revealed.add(a.id); map.mark(a.id, canonTier(a.tier)); map.label(a.id, byId.get(a.id).name); });
     g.strikes.forEach((s, i) => { pips.children[i].classList.add("on"); revealed.add(s.id); map.strike(s.id); });
     pips.setAttribute("aria-label", `${g.strikes.length} of ${game.maxStrikes || MAX_STRIKES} strikes`);
     top.querySelector("#score").innerHTML = `<b>${totalScore(g)}</b> pts`;
@@ -312,8 +316,8 @@ async function renderPlay(packId, date, opts) {
       const a = ev.answer; const i = game.answers.length - 1;
       slots.children[i].className = "slot t-" + a.tier; revealed.add(a.id);
       map.mark(a.id, a.tier); map.label(a.id, ev.entity.name); map.burst(a.id, a.tier);
-      if ((a.tier === "uncharted" || a.tier === "hidden") && navigator.vibrate) navigator.vibrate(a.tier === "uncharted" ? [30, 40, 60] : 25);
-      say("good", h("span", { class: "tag", style: `background:var(--t-${a.tier})` }, TIER[a.tier].name), `${ev.entity.name}: +${a.points}` + (ev.fuzzy ? " (read as " + ev.entity.name + ")" : ""));
+      if (navigator.vibrate) { if (a.tier === "offmap") navigator.vibrate([50, 40, 80, 40, 120, 40, 200]); else if (a.tier === "dirt") navigator.vibrate([30, 40, 60]); else if (a.tier === "byway") navigator.vibrate(25); }
+      say("good", h("span", { class: "tag", style: `background:var(--t-${a.tier})` }, TIER[a.tier].name), `${ev.entity.name}: +${a.points}` + (ev.fuzzy ? " (read as " + ev.entity.name + ")" : ""), h("span", { class: "pct" }, " · " + pctLine(table.get(a.id).pct, pack)));
     } else if (ev.type === "strike") {
       const i = game.strikes.length - 1; pips.children[i].classList.add("on"); pips.setAttribute("aria-label", `${game.strikes.length} of ${game.maxStrikes || MAX_STRIKES} strikes`); revealed.add(ev.entity.id); map.strike(ev.entity.id);
       say("bad", `${ev.entity.name} does not fit this prompt. Strike ${game.strikes.length} of ${game.maxStrikes || MAX_STRIKES}.`);
@@ -337,17 +341,20 @@ async function renderPlay(packId, date, opts) {
     const reason = game.reason === "strikes" ? "Out of strikes." : game.reason === "five" ? "Five answers." : "Run ended early.";
     const shareBtn = h("button", { class: "btn primary", type: "button", onclick: doShare }, svgShare(), "Share result");
     const next = h("span", { class: "num" });
+    const odds = runOdds(game.answers, table), ms = milestone(odds);
+    const oddsEl = odds == null ? null : h("p", { class: "odds" }, `Your run: ${formatOdds(odds)} (estimated)`, ms.reached ? h("span", { class: "ms" }, ms.reached.name) : null, ms.next ? h("span", { class: "small muted", style: "display:block;font-weight:500" }, `${ms.next.name} at ${ms.next.goal}`) : null);
     const res = h("div", { class: "result" },
       h("div", { class: "eyebrow" }, `${official ? (weekly ? "Official weekly" : "Official daily") : opts.retry ? "Retry" : "Unlimited"} ${DIFFICULTIES[diff].label} · ${pack.state.name} · ${reason}`),
       !official && official_ ? h("p", { class: "small" }, h("b", {}, `Your official score stays ${official_.score}.`), " This run does not count.") : null,
       scoreEl, h("div", { class: "rating" }, rating(score, game.answers.length)),
       h("div", { class: "emoji", "aria-label": "Your result as colored squares" }, emojiLine(game) || "No answers"),
+      oddsEl,
       h("div", { class: "row" }, official ? shareBtn : null, h("a", { class: "btn", href: "#/archive" }, "Archive")),
       h("div", { class: "stats" }, h("div", {}, h("b", {}, String(st.current)), h("span", { class: "small muted" }, "day streak")), h("div", {}, h("b", {}, String(st.best)), h("span", { class: "small muted" }, "best")),
         h("div", {}, h("b", {}, String(game.answers.length)), h("span", { class: "small muted" }, "answers"))),
       h("div", { class: "sec" }, h("h3", {}, "Your run"),
         h("ul", { class: "list" },
-          game.answers.map((a) => h("li", {}, h("i", { class: "dot d-" + a.tier }), h("span", { class: "nm" }, byId.get(a.id).name), h("span", { class: "tg" }, TIER[a.tier].name), h("span", { class: "pt" }, "+" + a.points))),
+          game.answers.map((a) => h("li", {}, h("i", { class: "dot d-" + canonTier(a.tier) }), h("span", { class: "nm" }, byId.get(a.id).name), h("span", { class: "tg" }, tierOf(a.tier).name), h("span", { class: "pt" }, "+" + a.points), h("span", { class: "pct" }, pctLine(table.get(a.id).pct, pack)))),
           game.strikes.map((s) => h("li", {}, h("i", { class: "dot d-strike" }), h("span", { class: "nm" }, byId.get(s.id).name), h("span", { class: "tg" }, "Strike"), h("span", { class: "pt" }, "0"))))),
       missed.length ? h("div", { class: "sec" }, h("h3", {}, "The rarest you could have named"),
         h("ul", { class: "list" }, missed.slice(0, 3).map((id) => { const t = table.get(id); return h("li", {}, h("i", { class: "dot d-" + t.tier.id }), h("span", { class: "nm" }, byId.get(id).name), h("span", { class: "tg" }, t.tier.name), h("span", { class: "pt" }, "+" + t.points)); })),
@@ -370,7 +377,7 @@ async function renderPlay(packId, date, opts) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
   async function doShare() {
-    const text = shareText(game, { number: prompt.number, stateAbbr: pack.state.abbr, label: (weekly ? "Weekly " : "Daily ") + DIFFICULTIES[diff].label + " " + ({ counties: "Counties", places: "Towns", food: "Food" })[pack.kind] });
+    const text = shareText(game, { number: prompt.number, stateAbbr: pack.state.abbr, label: (weekly ? "Weekly " : "Daily ") + DIFFICULTIES[diff].label + " " + ({ counties: "Counties", places: "Towns", food: "Food" })[pack.kind], odds: runOdds(game.answers, table) });
     try {
       if (navigator.share && matchMedia("(pointer: coarse)").matches) { await navigator.share({ text }); return; }
       await navigator.clipboard.writeText(text); toast("Copied. Paste it anywhere.");
@@ -432,10 +439,13 @@ async function renderHelp() {
       h("p", {}, "Weekly: one Gentle and one Expert run for everyone, each on a different state and mode that changes every Monday. Daily: every state has its own Gentle and Expert run each day, on that state's counties, towns or food, picked by the date. Gentle has big answer pools and four strikes. Expert has narrow pools and three strikes. You can retry any official run, but only your first score counts. Unlimited play lets you pick any mode, state and difficulty and never counts toward a score or streak."),
       h("h2", {}, "Scoring"),
       h("p", {}, "Each correct answer is worth 10 to 100 points. The less familiar the place, the more it scores. Familiarity is estimated from the Census population estimates base (April 2020):"),
-      h("div", { class: "tier-table" }, TIERS.map((t, i) => h("div", {}, h("i", { class: "dot d-" + t.id, style: "width:14px;height:14px;border-radius:50%;display:inline-block" }), h("span", { style: "flex:1" }, t.name), h("span", { class: "muted small" }, `${Math.round(i * 25)} to ${Math.round((i + 1) * 25)} percent rarity`)))),
+      h("div", { class: "tier-table" }, TIERS.map((t) => h("div", {}, h("i", { class: "dot d-" + t.id, style: "width:14px;height:14px;border-radius:50%;display:inline-block" }), h("span", { style: "flex:1" }, t.name), h("span", { class: "muted small" }, t.band)))),
+      h("p", {}, "Tiers are bands of the place list, ranked by population, so each state has its own Highways and its own Off the map places. Points follow the rarity score below, not the tier."),
       h("p", {}, "rarity = half the place's rank by population plus half its position on a log population scale. points = 10 + 90 x rarity."),
       h("h2", {}, "Be honest about the numbers"),
-      h("p", {}, "Byway has no server, so it cannot know what other players typed. Rarity is a deterministic estimate, the same for everybody, and the game never shows a made-up \"X percent of players\" figure."),
+      h("p", {}, "Byway has no server, so it cannot know what other players typed. Rarity is a deterministic estimate, the same for everybody, and the game never shows a made-up \"X percent of players\" figure. \"Rarer than 99% of Kentucky counties\" means 99% of the counties are bigger, nothing about players."),
+      h("h2", {}, "Run odds"),
+      h("p", {}, "Each place gets a chance equal to its share of the state's population in that list. Your run's odds are those chances multiplied together, shown as 1 in N. It is a model of how familiar places are, not a count of what players typed. 1 in a million is Back Country, a billion is Ghost Town, a trillion is Off the Grid."),
       h("h2", {}, "Matching"),
       h("p", {}, 'Case, accents, punctuation and a trailing "County" are ignored. "St." and "Saint" match. Autocomplete forgives typos and swapped letters and shows its best guesses as you type. If you press Go on a misspelling, it is read as the single closest name, which can score or can cost a strike.'),
       h("h2", {}, "Streaks and privacy"),
