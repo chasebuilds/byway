@@ -4,6 +4,9 @@ import { canonTier, rarityTable, TIERS } from "./rarity.js";
 import { allCandidates, pickPrompt, DIFFICULTIES } from "./prompts.js";
 import { isValidSaved, newGame, submit, totalScore, rating, finish, MAX_ANSWERS, MAX_STRIKES } from "./game.js";
 import { shareText, emojiLine } from "./share.js";
+import { watchViewport, keepVisible } from "./viewport.js";
+import { buzz, patternFor } from "./haptics.js";
+import { attachZoom } from "./zoom.js";
 import { runOdds, formatOdds, milestone } from "./odds.js";
 import { createStore, computeStreak } from "./store.js";
 import { drawMap, drawPlacesMap, drawFoodMap } from "./map.js";
@@ -60,6 +63,7 @@ async function loadPack(id) {
 }
 
 /* ---------- chrome ---------- */
+watchViewport();
 const mobileNav = h("nav", { class: "mobile-nav glass", "aria-label": "Main" },
   h("a", { href: "#/home", "data-nav": "play" }, "Daily"), h("a", { href: "#/pick", "data-nav": "pick" }, "Unlimited"), h("a", { href: "#/archive", "data-nav": "archive" }, "Archive"), h("a", { href: "#/help", "data-nav": "help" }, "How it works"));
 document.body.append(mobileNav);
@@ -86,6 +90,7 @@ const LABEL = { counties: "Counties", places: "Cities and towns", food: "Food an
 const validPack = (id) => INDEX.packs.some((p) => p.id === id);
 async function route() {
   stopTicker();
+  document.body.classList.remove("run-over", "typing");
   const [, view = "", a, b, c, d5] = location.hash.split("/");
   await loadIndex();
   main.replaceChildren();
@@ -261,6 +266,7 @@ async function renderPlay(packId, date, opts) {
   } });
   const legend = h("div", { class: "legend" }, TIERS.map((t) => h("span", {}, h("i", { class: "d-" + t.id }), t.name)));
   mapCard.append(map.svg, map.tray || "", legend);
+  attachZoom(map.svg, pack.viewBox, mapCard);
   const cleanup = new MutationObserver(() => { if (!document.body.contains(main.firstChild)) { tip.remove(); cleanup.disconnect(); } });
   cleanup.observe(main, { childList: true });
 
@@ -293,9 +299,9 @@ async function renderPlay(packId, date, opts) {
     if (sel >= 0) input.setAttribute("aria-activedescendant", "opt" + sel); else input.removeAttribute("aria-activedescendant");
   };
   const moveSel = (d) => { if (!shown.length) return; sel = (sel + d + shown.length) % shown.length; [...chips.children].forEach((c, i) => c.setAttribute("aria-selected", String(i === sel))); input.setAttribute("aria-activedescendant", "opt" + sel); };
-  input.addEventListener("input", renderChips);
+  input.addEventListener("input", () => { renderChips(); keepVisible(chips); });
   // On phones the keyboard hides half the screen: shrink the sticky map so lit counties stay above the input.
-  input.addEventListener("focus", () => { document.body.classList.add("typing"); });
+  input.addEventListener("focus", () => { document.body.classList.add("typing"); setTimeout(() => keepVisible(chips.children.length ? chips : input), 320); });
   input.addEventListener("blur", () => { document.body.classList.remove("typing"); });
   input.addEventListener("keydown", (ev) => {
     if (ev.key === "ArrowDown") { ev.preventDefault(); moveSel(1); } else if (ev.key === "ArrowUp") { ev.preventDefault(); moveSel(-1); } else if (ev.key === "Escape") { input.value = ""; renderChips(); }
@@ -316,7 +322,7 @@ async function renderPlay(packId, date, opts) {
       const a = ev.answer; const i = game.answers.length - 1;
       slots.children[i].className = "slot t-" + a.tier; revealed.add(a.id);
       map.mark(a.id, a.tier); map.label(a.id, ev.entity.name); map.burst(a.id, a.tier);
-      if (navigator.vibrate) { if (a.tier === "offmap") navigator.vibrate([50, 40, 80, 40, 120, 40, 200]); else if (a.tier === "dirt") navigator.vibrate([30, 40, 60]); else if (a.tier === "byway") navigator.vibrate(25); }
+      { const pat = patternFor(a.tier); if (pat) buzz(pat); }
       say("good", h("span", { class: "tag", style: `background:var(--t-${a.tier})` }, TIER[a.tier].name), `${ev.entity.name}: +${a.points}` + (ev.fuzzy ? " (read as " + ev.entity.name + ")" : ""), h("span", { class: "pct" }, " · " + pctLine(table.get(a.id).pct, pack)));
     } else if (ev.type === "strike") {
       const i = game.strikes.length - 1; pips.children[i].classList.add("on"); pips.setAttribute("aria-label", `${game.strikes.length} of ${game.maxStrikes || MAX_STRIKES} strikes`); revealed.add(ev.entity.id); map.strike(ev.entity.id);
@@ -367,7 +373,7 @@ async function renderPlay(packId, date, opts) {
         official ? h("a", { class: "btn", href: weekly ? `#/weekly/${diff === "easy" ? "hard" : "easy"}` : `#/day/${pack.state.abbr.toLowerCase()}/${diff === "easy" ? "hard" : "easy"}${isToday ? "" : "/" + date}` }, `The ${diff === "easy" ? "Expert" : "Gentle"} ${weekly ? "weekly" : "daily"}`) : h("a", { class: "btn", href: "#/home" }, "Home"),
         h("a", { class: "btn", href: "#/pick" }, "Unlimited")));
     left.replaceChildren(meta, promptEl, res);
-    document.body.classList.remove("typing");
+    document.body.classList.remove("typing"); document.body.classList.add("run-over");
     sr.textContent = `Run over. ${reason} You scored ${score} points: ${game.answers.length} correct, ${game.strikes.length} of ${game.maxStrikes || MAX_STRIKES} strikes. Rating: ${rating(score, game.answers.length)}.`;
     // count-up
     const t0 = performance.now();

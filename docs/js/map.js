@@ -16,7 +16,7 @@ export function drawMap(pack, { interactive = false, onTip = null } = {}) {
   svg.append(land, fx);
   const api = {
     svg, paths,
-    mark(id, tier) { const p = paths.get(id); p.classList.remove("hit-highway", "hit-backroad", "hit-byway", "hit-dirt", "miss"); p.classList.add("hit", "hit-" + tier); p.parentNode.appendChild(p); },
+    mark(id, tier) { const p = paths.get(id); p.classList.remove("hit-highway", "hit-backroad", "hit-byway", "hit-dirt", "hit-offmap", "miss"); p.classList.add("hit", "hit-" + tier); p.parentNode.appendChild(p); },
     strike(id) { const p = paths.get(id); p.classList.add("strike"); },
     ghost(id, tier) { paths.get(id).classList.add("ghost", "ghost-" + tier); },
     label(id, text) { const p = paths.get(id); p.setAttribute("aria-label", text); },

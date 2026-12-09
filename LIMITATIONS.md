@@ -20,3 +20,4 @@ Byway is a portfolio-sized game. These are the honest edges.
 - **(older note) One pack kind so far.** The engine takes any list of entities with a name and a weight, but only the `counties` prompt generators are written. Other themes (NFL players, Excel functions, Python built-ins) need their own generators and a rarity weight.
 - **Not tested on real phones.** Layout was checked at 375 x 812 in a desktop browser pane. The iOS keyboard and Safari were not tried.
 - **No audio, no animation preference beyond `prefers-reduced-motion`.**
+- **Phone behaviour is checked in an emulated browser only.** The keyboard handling (visualViewport) and pinch zoom have unit-tested maths but have not been tried on a real iPhone or Android device. iOS has no vibration, so haptics do nothing there.

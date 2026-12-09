@@ -63,6 +63,10 @@ Modes:
 
 **Gentle** uses prompts with big answer pools and friendly wording, and gives four strikes. **Expert** uses narrow pools and three strikes. Autocomplete forgives typos, dropped letters and swapped letters as you type.
 
+## On a phone
+
+Checked at 375x812 and 390x844, light and dark. Controls are at least 44px, the answer field is 16px so iOS does not zoom, the page respects notch safe areas, the map shrinks above the on-screen keyboard (it follows `visualViewport`) and zooms with pinch or the + and - buttons, and vibration is only used where the browser allows it. Real-device testing on iOS Safari is still outstanding.
+
 ## Prompts
 
 Each state gets a prompt per day from the same seed on every device (`FNV-1a` of pack and date, rotated through a seeded shuffle of prompt types so a type does not repeat until all have had a turn). There are **70 prompt generators** across the three modes (counties 42, cities and towns, food). In Gentle mode only friendly types with big answer pools are used, such as: borders a named state, population under or over N, population band, starts or ends with a letter, neighbours of a named county, two steps from a county, compass region, name length, contains or lacks a letter, double letters, suffixes and prefixes, county seat starts with a letter, seat shares the county's name, most or least populous, largest or smallest by area, density, number of neighbours, touches a big county, northernmost, southernmost, easternmost, westernmost, alphabetical edges. Every answer list is computed from the data. Nothing is typed by hand.
@@ -88,7 +92,7 @@ Shipped states: Kentucky (120 counties), Tennessee (95), Ohio (88), West Virgini
 
 ```bash
 python -m http.server 8842 --directory docs     # then open http://localhost:8842
-node --test                                      # 109 tests, Node 20+
+node --test                                      # 117 tests, Node 20+
 python tools/build_ky.py                         # rebuild Kentucky
 python tools/build_state.py --state TN           # any state in the STATES table
 python tools/build_state.py --all                # the six shipped states and the index
